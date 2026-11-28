@@ -115,19 +115,36 @@ export function CmsProvider({ children }: { children: ReactNode }) {
     if (local) {
       setDraft(local);
       setReady(true);
-      return;
+    } else {
+      let cancelled = false;
+      loadPublished()
+        .then((remote) => {
+          if (!cancelled && remote) setDraft(remote);
+        })
+        .catch(() => undefined)
+        .finally(() => {
+          if (!cancelled) setReady(true);
+        });
+      const onStorageOnly = (event: StorageEvent) => {
+        if (event.key === KEY) {
+          setDraft(readLocal());
+        }
+      };
+      window.addEventListener("storage", onStorageOnly);
+      return () => {
+        cancelled = true;
+        window.removeEventListener("storage", onStorageOnly);
+      };
     }
-    let cancelled = false;
-    loadPublished()
-      .then((remote) => {
-        if (!cancelled && remote) setDraft(remote);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!cancelled) setReady(true);
-      });
+
+    const onStorage = (event: StorageEvent) => {
+      if (event.key === KEY) {
+        setDraft(readLocal());
+      }
+    };
+    window.addEventListener("storage", onStorage);
     return () => {
-      cancelled = true;
+      window.removeEventListener("storage", onStorage);
     };
   }, []);
 

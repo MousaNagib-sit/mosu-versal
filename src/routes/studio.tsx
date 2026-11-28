@@ -7,16 +7,19 @@ import {
   GripVertical,
   Lock,
   LogOut,
+  Monitor,
   Palette,
   Plus,
   RefreshCw,
   RotateCcw,
   Search,
   Share2,
+  Smartphone,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   categories,
   DEFAULT_THEME_COLORS,
@@ -153,19 +156,39 @@ function StudioPage() {
   );
 }
 
+function defaultRouteForSection(section: Section): string {
+  if (section === "about") return "/about";
+  if (section === "works") return "/works";
+  if (section === "articles") return "/articles";
+  if (section === "gatherings") return "/gatherings";
+  if (section === "services") return "/consult";
+  if (section === "archive") return "/ask";
+  return "/";
+}
+
 function Editor() {
   const { archive, saveLocal, resetLocal } = useCms();
   const { token } = useAdminAuth();
   const { tx, lang } = useI18n();
   const [section, setSection] = useState<Section>("intro");
-  const [draft, setDraft] = useState<ArchiveView>(archive);
+  const [draft, setDraftState] = useState<ArchiveView>(archive);
+  const [dirty, setDirty] = useState(false);
   const [index, setIndex] = useState(0);
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [previewOpen, setPreviewOpen] = useState(false);
+  const [previewInitialPath, setPreviewInitialPath] = useState("/");
+  const [previewRefreshSeq, setPreviewRefreshSeq] = useState(0);
 
   useEffect(() => {
-    setDraft(archive);
+    setDraftState(archive);
+    setDirty(false);
   }, [archive]);
+
+  const setDraft = useCallback((next: ArchiveView) => {
+    setDraftState(next);
+    setDirty(true);
+  }, []);
 
   const labels: Record<Section, string> = {
     intro: tx("الهيرو والمقدمة", "Hero & Intro"),
@@ -182,8 +205,10 @@ function Editor() {
   };
 
   function remember(next: ArchiveView, message: string) {
-    setDraft(next);
+    setDraftState(next);
     saveLocal(snapshotFrom(next));
+    setDirty(false);
+    setPreviewRefreshSeq((s) => s + 1);
     setNote(message);
   }
 
@@ -194,6 +219,8 @@ function Editor() {
     try {
       const snap = snapshotFrom(draft);
       saveLocal(snap);
+      setDirty(false);
+      setPreviewRefreshSeq((s) => s + 1);
       const result = await publishArchive({ data: { data: snap, token } });
       setNote(
         result.ok
@@ -211,6 +238,8 @@ function Editor() {
     if (!token) return;
     if (!confirm(tx("تُستعاد النسخة الأصلية للموقع؟", "Restore the original copy?"))) return;
     resetLocal();
+    setDirty(false);
+    setPreviewRefreshSeq((s) => s + 1);
     setBusy(true);
     try {
       await clearPublished({ data: { token } });
@@ -240,7 +269,7 @@ function Editor() {
         ))}
       </div>
 
-      <div className="mt-5 flex flex-wrap gap-2">
+      <div className="mt-5 flex flex-wrap items-center gap-2">
         <button
           type="button"
           className="pill pill-quiet"
@@ -254,8 +283,32 @@ function Editor() {
         <button type="button" className="pill pill-quiet" disabled={busy} onClick={() => void restore()}>
           {tx("استعادة الأصل", "Restore original")}
         </button>
+        <button
+          type="button"
+          className="pill pill-primary"
+          onClick={() => {
+            setPreviewInitialPath(defaultRouteForSection(section));
+            setPreviewRefreshSeq((s) => s + 1);
+            setPreviewOpen(true);
+          }}
+        >
+          <Smartphone className="size-4" aria-hidden />
+          {tx("معاينة الهاتف", "Mobile Preview")}
+        </button>
       </div>
       {note && <p className="mt-3 text-sm font-bold text-umber">{note}</p>}
+
+      {previewOpen && (
+        <SitePreviewModal
+          initialPath={previewInitialPath}
+          externalRefreshSeq={previewRefreshSeq}
+          hasUnsaved={dirty}
+          onSaveAndRefresh={() =>
+            remember(draft, tx("حُفظت التعديلات محلياً وتحدّثت المعاينة.", "Saved locally and preview refreshed."))
+          }
+          onClose={() => setPreviewOpen(false)}
+        />
+      )}
 
       {section === "intro" && <IntroHeroEditor draft={draft} setDraft={setDraft} />}
       {section === "homeSections" && <HomeSectionsEditor draft={draft} setDraft={setDraft} />}
@@ -4111,4 +4164,287 @@ function IdentityTabEditor({
     </div>
   );
 }
+
+const PREVIEW_ROUTES = [
+  { path: "/", ar: "الرئيسية", en: "Home" },
+  { path: "/about", ar: "السيرة", en: "Biography" },
+  { path: "/works", ar: "المؤلفات", en: "Works" },
+  { path: "/articles", ar: "المقالات", en: "Essays" },
+  { path: "/gatherings", ar: "المؤتمرات", en: "Gatherings" },
+  { path: "/consult", ar: "الاستشارات", en: "Consultations" },
+  { path: "/ask", ar: "اسأل الأرشيف", en: "Ask Archive" },
+] as const;
+
+function SitePreviewModal({
+  initialPath,
+  externalRefreshSeq,
+  hasUnsaved,
+  onSaveAndRefresh,
+  onClose,
+}: {
+  initialPath: string;
+  externalRefreshSeq: number;
+  hasUnsaved: boolean;
+  onSaveAndRefresh: () => void;
+  onClose: () => void;
+}) {
+  const { tx } = useI18n();
+  const [device, setDevice] = useState<"mobile" | "desktop">("mobile");
+  const [routePath, setRoutePath] = useState(initialPath || "/");
+  const [reloadCount, setReloadCount] = useState(externalRefreshSeq);
+  const [loading, setLoading] = useState(true);
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const [stageSize, setStageSize] = useState({ width: 1024, height: 760 });
+
+  useEffect(() => {
+    setRoutePath(initialPath || "/");
+  }, [initialPath]);
+
+  useEffect(() => {
+    setReloadCount(externalRefreshSeq);
+    setLoading(true);
+  }, [externalRefreshSeq]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
+
+  useEffect(() => {
+    const el = stageRef.current;
+    if (!el) return;
+    const measure = () => {
+      setStageSize({ width: el.clientWidth, height: el.clientHeight });
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") {
+      window.addEventListener("resize", measure);
+      return () => window.removeEventListener("resize", measure);
+    }
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+
+  function refreshPreview() {
+    setLoading(true);
+    setReloadCount((n) => n + 1);
+  }
+
+  function handleIframeLoad() {
+    setLoading(false);
+    try {
+      const nextPath = iframeRef.current?.contentWindow?.location.pathname;
+      if (nextPath && nextPath !== routePath) {
+        setRoutePath(nextPath);
+      }
+    } catch {
+      // ignore if cross-origin
+    }
+  }
+
+  const viewportWidth = device === "mobile" ? 390 : 1280;
+  const viewportHeight = device === "mobile" ? 844 : 760;
+  const outerWidth = device === "mobile" ? 414 : 1284;
+  const outerHeight = device === "mobile" ? 912 : 804;
+
+  const availW = Math.max(280, stageSize.width - 24);
+  const availH = Math.max(320, stageSize.height - 24);
+  const scale = Math.min(1, availW / outerWidth, availH / outerHeight);
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex flex-col bg-ink/75 p-2 backdrop-blur-sm sm:p-4"
+      role="dialog"
+      aria-modal="true"
+      aria-label={tx("معاينة الموقع المباشرة", "Live Site Preview")}
+      onClick={onClose}
+    >
+      <div
+        className="mx-auto flex h-full w-full max-w-6xl flex-col overflow-hidden rounded-3xl border border-line bg-paper shadow-2xl"
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line bg-canvas/85 px-3 py-2.5 sm:px-5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-full border border-line bg-paper p-0.5">
+              <button
+                type="button"
+                className={
+                  device === "mobile"
+                    ? "inline-flex items-center gap-1.5 rounded-full bg-umber px-3 py-1.5 text-xs font-extrabold text-foam"
+                    : "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-ink hover:bg-canvas"
+                }
+                onClick={() => setDevice("mobile")}
+              >
+                <Smartphone className="size-3.5" aria-hidden />
+                {tx("الهاتف (390×844)", "Mobile (390×844)")}
+              </button>
+              <button
+                type="button"
+                className={
+                  device === "desktop"
+                    ? "inline-flex items-center gap-1.5 rounded-full bg-umber px-3 py-1.5 text-xs font-extrabold text-foam"
+                    : "inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-ink hover:bg-canvas"
+                }
+                onClick={() => setDevice("desktop")}
+              >
+                <Monitor className="size-3.5" aria-hidden />
+                {tx("الكمبيوتر (1280×760)", "Desktop (1280×760)")}
+              </button>
+            </div>
+
+            <button
+              type="button"
+              className="pill pill-quiet !min-h-8 !px-3 !text-xs"
+              onClick={refreshPreview}
+            >
+              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} aria-hidden />
+              {tx("تحديث المعاينة", "Refresh preview")}
+            </button>
+
+            {hasUnsaved && (
+              <button
+                type="button"
+                className="pill pill-sage !min-h-8 !px-3 !text-xs"
+                onClick={onSaveAndRefresh}
+              >
+                {tx("حفظ محلي وتحديث المعاينة", "Save locally & refresh")}
+              </button>
+            )}
+          </div>
+
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              className="pill pill-quiet !min-h-8 !px-3 !text-xs"
+              onClick={onClose}
+            >
+              <X className="size-3.5" aria-hidden />
+              {tx("إغلاق", "Close")}
+            </button>
+          </div>
+        </div>
+
+        <div className="hide-scroll flex items-center gap-1.5 overflow-x-auto border-b border-line bg-paper px-3 py-2 sm:px-5">
+          {PREVIEW_ROUTES.map((item) => {
+            const active =
+              item.path === "/" ? routePath === "/" : routePath.startsWith(item.path);
+            return (
+              <button
+                key={item.path}
+                type="button"
+                className={
+                  active
+                    ? "shrink-0 rounded-full bg-sage px-3 py-1 text-xs font-extrabold text-foam"
+                    : "shrink-0 rounded-full border border-line bg-canvas/70 px-3 py-1 text-xs font-bold text-ink hover:bg-canvas"
+                }
+                onClick={() => {
+                  setLoading(true);
+                  setRoutePath(item.path);
+                }}
+              >
+                {tx(item.ar, item.en)}
+              </button>
+            );
+          })}
+          {hasUnsaved && (
+            <span className="ms-auto shrink-0 rounded-full border border-umber/30 bg-umber/10 px-2.5 py-0.5 text-[11px] font-bold text-umber">
+              {tx("توجد تعديلات غير محفوظة بعد", "Unsaved edits in studio")}
+            </span>
+          )}
+        </div>
+
+        <div
+          ref={stageRef}
+          className="relative flex flex-1 items-center justify-center overflow-hidden bg-canvas/85 p-3"
+        >
+          <div
+            dir="ltr"
+            style={{
+              width: Math.round(outerWidth * scale),
+              height: Math.round(outerHeight * scale),
+            }}
+            className="relative shrink-0"
+          >
+            {device === "mobile" ? (
+              <div
+                style={{
+                  width: outerWidth,
+                  height: outerHeight,
+                  transform: `scale(${scale})`,
+                  transformOrigin: "top left",
+                }}
+                className="flex flex-col overflow-hidden rounded-[3rem] border-[12px] border-[#1f1b18] bg-[#1f1b18] shadow-2xl"
+              >
+                <div className="flex h-7 shrink-0 items-center justify-between bg-[#1f1b18] px-6 text-[11px] font-bold text-[#f3eee6]">
+                  <span>9:41</span>
+                  <span className="h-3.5 w-24 rounded-full bg-black" />
+                  <span>5G</span>
+                </div>
+                <div
+                  style={{ width: viewportWidth, height: viewportHeight }}
+                  className="relative shrink-0 overflow-hidden rounded-[2rem] bg-canvas"
+                >
+                  <iframe
+                    ref={iframeRef}
+                    key={`preview-${reloadCount}`}
+                    src={routePath}
+                    title={tx("معاينة الهاتف للموقع", "Mobile Site Preview")}
+                    onLoad={handleIframeLoad}
+                    style={{ width: viewportWidth, height: viewportHeight }}
+                    className="block border-0 bg-canvas"
+                  />
+                </div>
+                <div className="flex h-4 shrink-0 items-center justify-center bg-[#1f1b18]">
+                  <span className="h-1 w-28 rounded-full bg-[#f3eee6]/45" />
+                </div>
+              </div>
+            ) : (
+              <div
+                style={{
+                  width: outerWidth,
+                  height: outerHeight,
+                  transform: `scale(${scale})`,
+                  transformOrigin: "top left",
+                }}
+                className="flex flex-col overflow-hidden rounded-2xl border-2 border-[#1f1b18]/20 bg-paper shadow-2xl"
+              >
+                <div className="flex h-10 shrink-0 items-center justify-between border-b border-line bg-canvas px-4">
+                  <div className="flex items-center gap-1.5">
+                    <span className="size-2.5 rounded-full bg-[#e06c5d]" />
+                    <span className="size-2.5 rounded-full bg-[#e5b55c]" />
+                    <span className="size-2.5 rounded-full bg-[#5cb874]" />
+                  </div>
+                  <div className="rounded-full border border-line bg-paper px-4 py-0.5 text-xs font-semibold text-muted">
+                    {routePath}
+                  </div>
+                  <span className="text-[11px] font-bold text-muted">1280×760</span>
+                </div>
+                <div
+                  style={{ width: viewportWidth, height: viewportHeight }}
+                  className="relative overflow-hidden bg-canvas"
+                >
+                  <iframe
+                    ref={iframeRef}
+                    key={`preview-${reloadCount}`}
+                    src={routePath}
+                    title={tx("معاينة الكمبيوتر للموقع", "Desktop Site Preview")}
+                    onLoad={handleIframeLoad}
+                    style={{ width: viewportWidth, height: viewportHeight }}
+                    className="block border-0 bg-canvas"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 
