@@ -3,11 +3,13 @@ import {
   applyOverride,
   awards,
   education,
+  factSheet,
   portraits,
   roles,
   seedAboutBio,
   seedAboutTitle,
   seedArticles,
+  seedAskSection,
   seedCenterSection,
   seedConsultationEmail,
   seedGatherings,
@@ -62,6 +64,8 @@ const base: ArchiveView = {
   articles: seedArticles,
   gatherings: seedGatherings,
   services: seedServices,
+  askSection: seedAskSection,
+  archiveFacts: factSheet(seedWorks),
 };
 
 function readLocal(): SiteOverride | null {
@@ -154,5 +158,7 @@ export function snapshotFrom(view: ArchiveView): SiteOverride {
     articles: view.articles,
     gatherings: view.gatherings,
     services: view.services,
+    askSection: view.askSection,
+    archiveFacts: view.archiveFacts,
   };
 }

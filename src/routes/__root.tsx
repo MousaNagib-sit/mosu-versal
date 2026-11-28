@@ -16,7 +16,8 @@ export const Route = createRootRoute({
       { name: "theme-color", content: "#6E3B2E" },
     ],
     links: [
-      { rel: "icon", type: "image/svg+xml", href: "/favicon.svg" },
+      { rel: "icon", type: "image/jpeg", href: "/assets/aistudio/icon_76793ea4.jpg" },
+      { rel: "shortcut icon", type: "image/x-icon", href: "/favicon.ico" },
       { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
@@ -25,7 +26,7 @@ export const Route = createRootRoute({
         href: "https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&family=Fraunces:opsz,wght@9..144,560;9..144,660&display=swap",
       },
       { rel: "manifest", href: "/__grok/manifest.webmanifest" },
-      { rel: "apple-touch-icon", href: "/__grok/icon-180.png" },
+      { rel: "apple-touch-icon", href: "/assets/aistudio/icon_76793ea4.jpg" },
     ],
   }),
   component: () => (

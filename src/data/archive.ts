@@ -29,6 +29,9 @@ export type HeroSlide = {
   src: string;
   alt: Bi;
   frame?: ImageFrame;
+  badge?: Bi;
+  title?: Bi;
+  subtitle?: Bi;
 };
 
 export type HomeStat = {
@@ -106,6 +109,13 @@ export type Award = { year: number; title: Bi };
 
 export type EducationItem = { year: string; title: Bi; detail: Bi };
 
+export type AskSectionConfig = {
+  badge: Bi;
+  title: Bi;
+  subtitle: Bi;
+  prompts: { ar: string[]; en: string[] };
+};
+
 export type SiteOverride = {
   intro?: Bi;
   portrait?: string;
@@ -130,6 +140,8 @@ export type SiteOverride = {
   articles?: Article[];
   gatherings?: Gathering[];
   services?: Service[];
+  askSection?: AskSectionConfig;
+  archiveFacts?: string;
 };
 
 export const categories: { id: WorkCategory; title: Bi }[] = [
@@ -354,7 +366,6 @@ export const seedWorks: Work[] = [
     slug: "mishmish",
     year: 2020,
     category: "children",
-    featured: true,
     title: b("مشمش والبحيرة", "Mishmish and the Lake"),
     publisher: b("أدب طفل، 2020", "Children’s book, 2020"),
     blurb: b("قصة للأطفال صدرت عام 2020.", "A children’s story published in 2020."),
@@ -409,7 +420,6 @@ export const seedWorks: Work[] = [
     slug: "idtirabat",
     year: 2016,
     category: "studies",
-    featured: true,
     title: b("الاضطرابات السلوكية", "Behavioral Disorders"),
     publisher: b("2016 — متاح على كتب غوغل", "2016 — available on Google Books"),
     blurb: b(
@@ -444,7 +454,6 @@ export const seedWorks: Work[] = [
     slug: "taahil",
     year: 2016,
     category: "studies",
-    featured: true,
     title: b("التأهيل الاجتماعي لأسر المسجونين", "Social Rehabilitation of Prisoners’ Families"),
     publisher: b("2016", "2016"),
     blurb: b(
@@ -999,12 +1008,70 @@ export const roles: Bi[] = [
 ];
 
 export const portraits: HeroSlide[] = [
-  { src: "/portraits/portrait.jpg", alt: b("صورة قريبة للدكتور موسى نجيب موسى", "Close portrait of Dr. Moussa Naguib Moussa"), frame: { x: 50, y: 15, scale: 1, fit: "cover" } },
-  { src: "/portraits/evening.jpg", alt: b("الدكتور موسى في مناسبة مسائية", "Dr. Moussa at an evening gathering"), frame: { x: 50, y: 15, scale: 1, fit: "cover" } },
-  { src: "/portraits/laugh.jpg", alt: b("صورة من 11 أكتوبر 2024", "A photograph dated 11 October 2024"), frame: { x: 50, y: 15, scale: 1, fit: "cover" } },
-  { src: "/portraits/office.jpg", alt: b("في مكتبه إلى جوار تمثال نصفي", "In his office beside a bust"), frame: { x: 50, y: 20, scale: 1, fit: "cover" } },
-  { src: "/portraits/conference.jpg", alt: b("في لقاء عام", "At a public meeting"), frame: { x: 50, y: 20, scale: 1, fit: "cover" } },
+  {
+    src: "/portraits/portrait.jpg",
+    alt: b("صورة قريبة للدكتور موسى نجيب موسى", "Close portrait of Dr. Moussa Naguib Moussa"),
+    frame: { x: 50, y: 15, scale: 1, fit: "cover" },
+    badge: b("قاص وروائي", "Storyteller"),
+    title: b("د. موسى نجيب موسى", "Dr. Moussa Naguib Moussa"),
+    subtitle: b("دكتوراه بامتياز مع مرتبة الشرف الأولى، ٢٠١١", "Ph.D. with highest honors, 2011"),
+  },
+  {
+    src: "/portraits/evening.jpg",
+    alt: b("الدكتور موسى في مناسبة مسائية", "Dr. Moussa at an evening gathering"),
+    frame: { x: 50, y: 15, scale: 1, fit: "cover" },
+    badge: b("عضوية أدبية", "Literary Circles"),
+    title: b("اتحاد الكتاب العرب", "Arab Writers Union"),
+    subtitle: b("رئيس جماعة المشربية الأدبية ومجلة العلم الأدب", "Chair of Mashrabiyya Literary Group & Al-Ilm al-Adab"),
+  },
+  {
+    src: "/portraits/laugh.jpg",
+    alt: b("صورة من 11 أكتوبر 2024", "A photograph dated 11 October 2024"),
+    frame: { x: 50, y: 15, scale: 1, fit: "cover" },
+    badge: b("مسيرة ممتدة", "Ongoing Legacy"),
+    title: b("من القصة إلى التأهيل", "From Fiction to Rehabilitation"),
+    subtitle: b("أكثر من ثلاثين مؤلفاً بين الأدب والخدمة الاجتماعية", "Over thirty titles across literature and social work"),
+  },
+  {
+    src: "/portraits/office.jpg",
+    alt: b("في مكتبه إلى جوار تمثال نصفي", "In his office beside a bust"),
+    frame: { x: 50, y: 20, scale: 1, fit: "cover" },
+    badge: b("في المكتب", "In the Study"),
+    title: b("بين التمثال والورق", "Between the Bust and the Page"),
+    subtitle: b("أخصائي اجتماعي خبير وكاتب بنادي أدب مطاي", "Expert social worker and Matay Literary Club writer"),
+  },
+  {
+    src: "/portraits/conference.jpg",
+    alt: b("في لقاء عام", "At a public meeting"),
+    frame: { x: 50, y: 20, scale: 1, fit: "cover" },
+    badge: b("محافل وجوائز", "Conferences & Prizes"),
+    title: b("مؤتمرات التربية الخاصة", "Special Education Conferences"),
+    subtitle: b("جائزة ناجي نعمان العالمية وعضوية فخرية مدى الحياة", "Naji Naaman International Prize & Lifetime Honorary Member"),
+  },
 ];
+
+export const seedAskSection: AskSectionConfig = {
+  badge: b("مساعد الأرشيف", "Archive assistant"),
+  title: b("اسأل الأرشيف", "Ask the archive"),
+  subtitle: b(
+    "يجيب من السيرة والمؤلفات الموثقة في هذا الموقع فقط. لا يتقمص صوت الكاتب، ولا يخترع اقتباسات.",
+    "It answers only from the life and titles documented on this site. It does not impersonate the writer or invent quotations.",
+  ),
+  prompts: {
+    ar: [
+      "ما مجالات كتابة الدكتور موسى نجيب موسى؟",
+      "ما رسالة الدكتوراه؟",
+      "اذكر كتباً للأطفال وردت في الأرشيف.",
+      "ما صلة مطاي بسيرته؟",
+    ],
+    en: [
+      "What does Dr. Moussa Naguib Moussa write about?",
+      "What was the doctoral thesis?",
+      "Name children’s books listed in the archive.",
+      "How does Matay figure in his life?",
+    ],
+  },
+};
 
 export function categoryTitle(id: WorkCategory, lang: Lang) {
   const row = categories.find((c) => c.id === id);
@@ -1035,6 +1102,8 @@ export type ArchiveBase = {
   articles: Article[];
   gatherings: Gathering[];
   services: Service[];
+  askSection: AskSectionConfig;
+  archiveFacts: string;
 };
 
 export function applyOverride(base: ArchiveBase, override: SiteOverride | null): ArchiveBase {
@@ -1068,11 +1137,19 @@ export function applyOverride(base: ArchiveBase, override: SiteOverride | null):
     articles: override.articles ?? base.articles,
     gatherings: override.gatherings ?? base.gatherings,
     services: override.services ?? base.services,
+    askSection: override.askSection
+      ? {
+          ...base.askSection,
+          ...override.askSection,
+          prompts: override.askSection.prompts ?? base.askSection.prompts,
+        }
+      : base.askSection,
+    archiveFacts: override.archiveFacts ?? base.archiveFacts,
   };
 }
 
-export function factSheet(): string {
-  const titles = seedWorks.map((w) => `${w.title.ar} (${w.year})`).join("؛ ");
+export function factSheet(customWorks: Work[] = seedWorks): string {
+  const titles = customWorks.map((w) => `${w.title.ar} (${w.year})`).join("؛ ");
   return [
     "موسى نجيب موسى معوض، مواليد 17 يوليو 1971، قاص وروائي مصري وباحث في الخدمة الاجتماعية، مرتبط بمطاي في المنيا.",
     "المؤهلات: بكالوريوس خدمة اجتماعية جامعة القاهرة فرع الفيوم 1993؛ دبلوم سكان المنيا 1994؛ دبلوم رعاية الشباب حلوان 1997؛ ماجستير حلوان 2003 عن أساليب المعاملة الوالدية للأطفال الموهوبين؛ دكتوراه الفيوم 2011 بامتياز مع مرتبة الشرف الأولى عن التأهيل الاجتماعي لأسرة سجين الأخذ بالثأر.",

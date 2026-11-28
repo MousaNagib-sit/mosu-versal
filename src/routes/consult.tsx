@@ -21,7 +21,7 @@ function ConsultPage() {
   const { archive } = useCms();
   const { t, tx, lang } = useI18n();
 
-  const [serviceSlug, setServiceSlug] = useState(archive.services[0]?.slug ?? "");
+  const [serviceSlug, setServiceSlug] = useState("");
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [phone, setPhone] = useState("");
@@ -42,17 +42,27 @@ function ConsultPage() {
   } | null>(null);
 
   useEffect(() => {
-    if (!archive.services.some((s) => s.slug === serviceSlug)) {
-      setServiceSlug(archive.services[0]?.slug ?? "");
+    if (serviceSlug && !archive.services.some((s) => s.slug === serviceSlug)) {
+      setServiceSlug("");
     }
   }, [archive.services, serviceSlug]);
 
-  const selectedService =
-    archive.services.find((s) => s.slug === serviceSlug) ?? archive.services[0];
+  const selectedService = serviceSlug
+    ? archive.services.find((s) => s.slug === serviceSlug)
+    : undefined;
 
   async function onSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!selectedService || pending) return;
+    if (pending) return;
+    if (!selectedService) {
+      setError(
+        tx(
+          "يرجى الضغط على نوع الاستشارة المطلوبة أولاً.",
+          "Please select a consultation type first.",
+        ),
+      );
+      return;
+    }
 
     const effectiveWhatsapp = sameAsPhone ? phone.trim() : whatsapp.trim();
     if (!name.trim() || !email.trim() || !phone.trim() || !effectiveWhatsapp) {
@@ -154,14 +164,22 @@ function ConsultPage() {
                   <p className="mt-2 text-sm text-muted">{t(service.summary)}</p>
                 </div>
                 <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3">
-                  <span className="text-xs font-bold text-muted">
-                    {tx("قيمة الاستشارة الأولى", "First consultation fee")}
-                  </span>
-                  <span className="chip">
-                    {service.firstConsultationFee != null
-                      ? `${service.firstConsultationFee} ${service.currency ?? "EGP"}`
-                      : tx("حسب الحالة", "By arrangement")}
-                  </span>
+                  {active ? (
+                    <>
+                      <span className="text-xs font-bold text-muted">
+                        {tx("قيمة الاستشارة الأولى", "First consultation fee")}
+                      </span>
+                      <span className="chip">
+                        {service.firstConsultationFee != null
+                          ? `${service.firstConsultationFee} ${service.currency ?? "EGP"}`
+                          : tx("حسب الحالة", "By arrangement")}
+                      </span>
+                    </>
+                  ) : (
+                    <span className="text-xs font-bold text-umber">
+                      {tx("اضغط لاختيار الاستشارة وعرض التفاصيل", "Click to select and view details")}
+                    </span>
+                  )}
                 </div>
               </button>
             </li>
@@ -180,13 +198,19 @@ function ConsultPage() {
               {tx("احجز استشارة متخصصة مع دكتور موسى", "Book a specialized consultation with Dr. Moussa")}
             </h2>
           </div>
-          {selectedService && (
+          {selectedService ? (
             <div className="rounded-2xl border border-line bg-canvas px-4 py-3 text-start">
               <p className="text-xs font-bold text-muted">{tx("قيمة الاستشارة الأولى", "First consultation fee")}</p>
               <p className="display text-xl font-extrabold text-umber">
                 {selectedService.firstConsultationFee != null
                   ? `${selectedService.firstConsultationFee} ${selectedService.currency ?? "EGP"}`
                   : tx("يُحدَّد عند التواصل", "Confirmed on contact")}
+              </p>
+            </div>
+          ) : (
+            <div className="rounded-2xl border border-dashed border-line bg-canvas/60 px-4 py-3 text-start">
+              <p className="text-xs font-bold text-muted">
+                {tx("اختر نوع الاستشارة لعرض قيمتها الأولى", "Select a consultation to view its first fee")}
               </p>
             </div>
           )}
@@ -207,16 +231,15 @@ function ConsultPage() {
           <label className="grid gap-1.5 text-sm font-bold">
             {tx("نوع الاستشارة", "Consultation type")}
             <select
+              required
               className="field"
               value={serviceSlug}
               onChange={(event) => setServiceSlug(event.target.value)}
             >
+              <option value="">{tx("— اضغط لاختيار نوع الاستشارة —", "— Select consultation type —")}</option>
               {archive.services.map((service) => (
                 <option key={service.slug} value={service.slug}>
                   {t(service.title)}
-                  {service.firstConsultationFee != null
-                    ? ` — ${service.firstConsultationFee} ${service.currency ?? "EGP"}`
-                    : ""}
                 </option>
               ))}
             </select>

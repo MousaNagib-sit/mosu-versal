@@ -7,9 +7,15 @@ export function HeroCarousel() {
   const { archive } = useCms();
   const { t } = useI18n();
   const slides = archive.heroSlides;
-  const firstAlt = slides[0]?.alt ?? { ar: "الدكتور موسى نجيب موسى", en: "Dr. Moussa Naguib Moussa" };
+  const primarySlide = slides.find((s) => s.src === archive.portrait) ?? slides[0];
+  const firstAlt = primarySlide?.alt ?? { ar: "الدكتور موسى نجيب موسى", en: "Dr. Moussa Naguib Moussa" };
   const ordered = [
-    { src: archive.portrait, alt: firstAlt, frame: archive.portraitFrame ?? slides[0]?.frame },
+    {
+      ...primarySlide,
+      src: archive.portrait,
+      alt: firstAlt,
+      frame: archive.portraitFrame ?? primarySlide?.frame,
+    },
     ...slides.filter((s) => s.src !== archive.portrait),
   ];
   const [idx, setIdx] = useState(0);
@@ -27,8 +33,13 @@ export function HeroCarousel() {
   }, [ordered.length]);
 
   const overlay = archive.heroOverlay;
+  const activeSlide = ordered[idx];
+  const activeBadge = activeSlide?.badge && t(activeSlide.badge).trim() ? activeSlide.badge : overlay.badge;
+  const activeTitle = activeSlide?.title && t(activeSlide.title).trim() ? activeSlide.title : overlay.title;
+  const activeSubtitle =
+    activeSlide?.subtitle && t(activeSlide.subtitle).trim() ? activeSlide.subtitle : overlay.subtitle;
   const hasOverlayContent = Boolean(
-    t(overlay.badge).trim() || t(overlay.title).trim() || t(overlay.subtitle).trim(),
+    t(activeBadge).trim() || t(activeTitle).trim() || t(activeSubtitle).trim(),
   );
   const bgOpacity = Math.max(0, Math.min(100, overlay.opacity ?? 60));
   const alpha = bgOpacity / 100;
@@ -55,7 +66,8 @@ export function HeroCarousel() {
           }`}
         >
           <div
-            className={`max-w-xs rounded-3xl border px-6 py-4 text-center text-foam transition ${
+            key={idx}
+            className={`max-w-xs rounded-3xl border px-6 py-4 text-center text-foam transition-all duration-500 ${
               bgOpacity > 5 ? "shadow-soft backdrop-blur-sm" : ""
             } ${bgOpacity < 40 ? "[text-shadow:0_1px_6px_rgb(0_0_0/0.8)]" : ""}`}
             style={{
@@ -63,14 +75,14 @@ export function HeroCarousel() {
               borderColor: `rgb(255 255 255 / ${alpha * 0.25})`,
             }}
           >
-            {t(overlay.badge).trim() && (
-              <p className="text-xs font-bold tracking-wide text-foam/85">{t(overlay.badge)}</p>
+            {t(activeBadge).trim() && (
+              <p className="text-xs font-bold tracking-wide text-foam/85">{t(activeBadge)}</p>
             )}
-            {t(overlay.title).trim() && (
-              <p className="display mt-1 text-xl font-extrabold leading-snug">{t(overlay.title)}</p>
+            {t(activeTitle).trim() && (
+              <p className="display mt-1 text-xl font-extrabold leading-snug">{t(activeTitle)}</p>
             )}
-            {t(overlay.subtitle).trim() && (
-              <p className="mt-1.5 text-xs font-semibold leading-relaxed text-foam/90">{t(overlay.subtitle)}</p>
+            {t(activeSubtitle).trim() && (
+              <p className="mt-1.5 text-xs font-semibold leading-relaxed text-foam/90">{t(activeSubtitle)}</p>
             )}
           </div>
         </div>

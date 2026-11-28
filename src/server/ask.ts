@@ -15,6 +15,23 @@ export const askArchive = createServerFn({ method: "POST" })
     const apiKey = env("XAI_API_KEY");
     if (!apiKey) return { ok: false as const, error: "unavailable" as const };
 
+    let facts = factSheet();
+    try {
+      const { getSql } = await import("@/lib/db");
+      const sql = await getSql();
+      const rows = await sql<{ payload: unknown }>`select payload from site_publish where id = 1`;
+      let raw = rows[0]?.payload;
+      if (typeof raw === "string") raw = JSON.parse(raw);
+      if (raw && typeof raw === "object" && "archiveFacts" in raw) {
+        const custom = (raw as { archiveFacts?: unknown }).archiveFacts;
+        if (typeof custom === "string" && custom.trim()) {
+          facts = custom.trim();
+        }
+      }
+    } catch {
+      /* fallback to built-in factSheet */
+    }
+
     const langLine =
       data.lang === "en"
         ? "Answer in clear English, in under 180 words."
@@ -33,7 +50,7 @@ export const askArchive = createServerFn({ method: "POST" })
         messages: [
           {
             role: "system",
-            content: `أنت أمين أرشيف موقع الدكتور موسى نجيب موسى. لا تتقمص صوت الكاتب ولا تخترع وقائع أو اقتباسات. ${langLine}\n\n${factSheet()}`,
+            content: `أنت أمين أرشيف موقع الدكتور موسى نجيب موسى. لا تتقمص صوت الكاتب ولا تخترع وقائع أو اقتباسات. ${langLine}\n\n${facts}`,
           },
           { role: "user", content: data.question },
         ],

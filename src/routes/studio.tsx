@@ -1,8 +1,9 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { Check, Lock, LogOut, Plus, RefreshCw, Trash2 } from "lucide-react";
+import { ArrowLeftRight, Check, GripVertical, Lock, LogOut, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   categories,
+  factSheet,
   type Article,
   type Gathering,
   type Service,
@@ -32,6 +33,7 @@ const sections = [
   "works",
   "articles",
   "gatherings",
+  "archive",
   "services",
   "linksOrders",
 ] as const;
@@ -146,6 +148,7 @@ function Editor() {
     works: tx("المؤلفات", "Works"),
     articles: tx("المقالات", "Essays"),
     gatherings: tx("المؤتمرات", "Gatherings"),
+    archive: tx("الأرشيف", "Archive"),
     services: tx("الاستشارات والحجوزات", "Consultations"),
     linksOrders: tx("الروابط والطلبات", "Links & Orders"),
   };
@@ -279,6 +282,17 @@ function Editor() {
           setDraft={setDraft}
           index={index}
           setIndex={setIndex}
+        />
+      )}
+
+      {section === "archive" && (
+        <ArchiveTabEditor
+          draft={draft}
+          setDraft={setDraft}
+          onGoSection={(nextSection) => {
+            setSection(nextSection);
+            setIndex(0);
+          }}
         />
       )}
 
@@ -490,7 +504,15 @@ function IntroHeroEditor({
 
       <div className="card grid gap-4 p-5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-xl font-extrabold">{tx("صور شرائح الهيرو", "Hero Carousel Slides")}</h2>
+          <div>
+            <h2 className="text-xl font-extrabold">{tx("صور شرائح الهيرو ونص كل صورة", "Hero Carousel Slides & Per-Photo Copy")}</h2>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "النص فوق الهيرو يتبدل تلقائياً مع كل صورة شريحة. اترك الحقل فارغاً لاستخدام النص الافتراضي أعلاه.",
+                "The hero overlay text changes automatically with each slide. Leave blank to fall back to the default overlay copy above.",
+              )}
+            </p>
+          </div>
           <button
             type="button"
             className="pill pill-quiet !min-h-9 !px-3 !text-xs"
@@ -499,7 +521,14 @@ function IntroHeroEditor({
                 ...draft,
                 heroSlides: [
                   ...draft.heroSlides,
-                  { src: "/portraits/portrait.jpg", alt: { ar: "صورة جديدة", en: "New photo" }, frame: DEFAULT_FRAME },
+                  {
+                    src: "/portraits/portrait.jpg",
+                    alt: { ar: "صورة جديدة", en: "New photo" },
+                    frame: DEFAULT_FRAME,
+                    badge: { ar: "", en: "" },
+                    title: { ar: "", en: "" },
+                    subtitle: { ar: "", en: "" },
+                  },
                 ],
               })
             }
@@ -509,75 +538,129 @@ function IntroHeroEditor({
           </button>
         </div>
         <div className="grid gap-4 md:grid-cols-2">
-          {draft.heroSlides.map((slide, idx) => (
-            <div key={idx} className="grid gap-3 rounded-3xl border border-line bg-paper p-4">
-              <div className="flex items-center justify-between">
-                <span className="chip">{tx(`شريحة ${idx + 1}`, `Slide ${idx + 1}`)}</span>
-                {draft.heroSlides.length > 1 && (
-                  <button
-                    type="button"
-                    className="pill pill-quiet !min-h-8 !px-2.5 !text-xs"
-                    onClick={() =>
-                      setDraft({
-                        ...draft,
-                        heroSlides: draft.heroSlides.filter((_, i) => i !== idx),
-                      })
-                    }
-                  >
-                    <Trash2 className="size-3.5" aria-hidden />
-                  </button>
-                )}
+          {draft.heroSlides.map((slide, idx) => {
+            function patchSlide(partial: Partial<typeof slide>) {
+              setDraft({
+                ...draft,
+                heroSlides: draft.heroSlides.map((s, i) => (i === idx ? { ...s, ...partial } : s)),
+              });
+            }
+            return (
+              <div key={idx} className="grid gap-3 rounded-3xl border border-line bg-paper p-4">
+                <div className="flex items-center justify-between">
+                  <span className="chip">{tx(`شريحة ${idx + 1}`, `Slide ${idx + 1}`)}</span>
+                  {draft.heroSlides.length > 1 && (
+                    <button
+                      type="button"
+                      className="pill pill-quiet !min-h-8 !px-2.5 !text-xs"
+                      onClick={() =>
+                        setDraft({
+                          ...draft,
+                          heroSlides: draft.heroSlides.filter((_, i) => i !== idx),
+                        })
+                      }
+                    >
+                      <Trash2 className="size-3.5" aria-hidden />
+                    </button>
+                  )}
+                </div>
+                <ImageFrameEditor
+                  label={tx("الصورة", "Image")}
+                  src={slide.src}
+                  frame={slide.frame}
+                  aspectClass="aspect-[4/5]"
+                  onChangeSrc={(src) => patchSlide({ src })}
+                  onChangeFrame={(frame) => patchSlide({ frame })}
+                />
+                <div className="grid gap-2 sm:grid-cols-2">
+                  <label className="grid gap-1 text-xs font-bold">
+                    {tx("وصف الصورة (عربي)", "Caption (Arabic)")}
+                    <input
+                      className="field !py-2 !text-sm"
+                      value={slide.alt.ar}
+                      onChange={(event) => patchSlide({ alt: { ...slide.alt, ar: event.target.value } })}
+                    />
+                  </label>
+                  <label className="grid gap-1 text-xs font-bold">
+                    {tx("وصف الصورة (إنجليزي)", "Caption (English)")}
+                    <input
+                      className="field !py-2 !text-sm"
+                      value={slide.alt.en}
+                      onChange={(event) => patchSlide({ alt: { ...slide.alt, en: event.target.value } })}
+                    />
+                  </label>
+                </div>
+
+                <div className="grid gap-2 rounded-2xl border border-line bg-canvas/60 p-3">
+                  <p className="text-xs font-extrabold text-umber">
+                    {tx("النص الظاهر فوق هذه الصورة", "Overlay Text on This Slide")}
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <label className="grid gap-1 text-xs font-bold">
+                      {tx("الشارة — عربي", "Badge — AR")}
+                      <input
+                        className="field !py-2 !text-sm"
+                        value={slide.badge?.ar ?? ""}
+                        onChange={(event) =>
+                          patchSlide({ badge: { ar: event.target.value, en: slide.badge?.en ?? "" } })
+                        }
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs font-bold">
+                      {tx("الشارة — إنجليزي", "Badge — EN")}
+                      <input
+                        className="field !py-2 !text-sm"
+                        value={slide.badge?.en ?? ""}
+                        onChange={(event) =>
+                          patchSlide({ badge: { ar: slide.badge?.ar ?? "", en: event.target.value } })
+                        }
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs font-bold">
+                      {tx("العنوان — عربي", "Title — AR")}
+                      <input
+                        className="field !py-2 !text-sm"
+                        value={slide.title?.ar ?? ""}
+                        onChange={(event) =>
+                          patchSlide({ title: { ar: event.target.value, en: slide.title?.en ?? "" } })
+                        }
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs font-bold">
+                      {tx("العنوان — إنجليزي", "Title — EN")}
+                      <input
+                        className="field !py-2 !text-sm"
+                        value={slide.title?.en ?? ""}
+                        onChange={(event) =>
+                          patchSlide({ title: { ar: slide.title?.ar ?? "", en: event.target.value } })
+                        }
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs font-bold">
+                      {tx("النص الفرعي — عربي", "Subtitle — AR")}
+                      <input
+                        className="field !py-2 !text-sm"
+                        value={slide.subtitle?.ar ?? ""}
+                        onChange={(event) =>
+                          patchSlide({ subtitle: { ar: event.target.value, en: slide.subtitle?.en ?? "" } })
+                        }
+                      />
+                    </label>
+                    <label className="grid gap-1 text-xs font-bold">
+                      {tx("النص الفرعي — إنجليزي", "Subtitle — EN")}
+                      <input
+                        className="field !py-2 !text-sm"
+                        value={slide.subtitle?.en ?? ""}
+                        onChange={(event) =>
+                          patchSlide({ subtitle: { ar: slide.subtitle?.ar ?? "", en: event.target.value } })
+                        }
+                      />
+                    </label>
+                  </div>
+                </div>
               </div>
-              <ImageFrameEditor
-                label={tx("الصورة", "Image")}
-                src={slide.src}
-                frame={slide.frame}
-                aspectClass="aspect-[4/5]"
-                onChangeSrc={(src) =>
-                  setDraft({
-                    ...draft,
-                    heroSlides: draft.heroSlides.map((s, i) => (i === idx ? { ...s, src } : s)),
-                  })
-                }
-                onChangeFrame={(frame) =>
-                  setDraft({
-                    ...draft,
-                    heroSlides: draft.heroSlides.map((s, i) => (i === idx ? { ...s, frame } : s)),
-                  })
-                }
-              />
-              <label className="grid gap-1 text-xs font-bold">
-                {tx("وصف الصورة (عربي)", "Caption (Arabic)")}
-                <input
-                  className="field !py-2 !text-sm"
-                  value={slide.alt.ar}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      heroSlides: draft.heroSlides.map((s, i) =>
-                        i === idx ? { ...s, alt: { ...s.alt, ar: event.target.value } } : s,
-                      ),
-                    })
-                  }
-                />
-              </label>
-              <label className="grid gap-1 text-xs font-bold">
-                {tx("وصف الصورة (إنجليزي)", "Caption (English)")}
-                <input
-                  className="field !py-2 !text-sm"
-                  value={slide.alt.en}
-                  onChange={(event) =>
-                    setDraft({
-                      ...draft,
-                      heroSlides: draft.heroSlides.map((s, i) =>
-                        i === idx ? { ...s, alt: { ...s.alt, en: event.target.value } } : s,
-                      ),
-                    })
-                  }
-                />
-              </label>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
     </div>
@@ -1127,15 +1210,247 @@ function WorkEditor({
   onAdd: () => void;
 }) {
   const { tx, lang } = useI18n();
-  const row = rows[index];
+  const [dragSlug, setDragSlug] = useState<string | null>(null);
+  const [dropZone, setDropZone] = useState<"home" | "other" | null>(null);
+  const [dropTargetSlug, setDropTargetSlug] = useState<string | null>(null);
+
+  const row = rows[index] ?? rows[0];
   if (!row) return null;
+
+  const activeIndex = rows.findIndex((item) => item.slug === row.slug);
+  const homeWorks = rows.filter((item) => Boolean(item.featured)).slice(0, 4);
+  const homeSlugSet = new Set(homeWorks.map((item) => item.slug));
+  const otherWorks = rows.filter((item) => !homeSlugSet.has(item.slug));
+
   function patch(partial: Partial<Work>) {
-    onChange(rows.map((item, i) => (i === index ? { ...item, ...partial } : item)));
+    onChange(rows.map((item, i) => (i === activeIndex ? { ...item, ...partial } : item)));
   }
+
+  function moveWork(sourceSlug: string, targetGroup: "home" | "other", targetSlug?: string) {
+    if (!sourceSlug || sourceSlug === targetSlug) return;
+    const bySlug = new Map(rows.map((w) => [w.slug, w]));
+    if (!bySlug.has(sourceSlug)) return;
+
+    const currentHome = homeWorks.map((w) => w.slug);
+    const currentOther = otherWorks.map((w) => w.slug);
+
+    if (targetGroup === "home") {
+      const fromHome = currentHome.includes(sourceSlug);
+      if (fromHome) {
+        const filtered = currentHome.filter((slug) => slug !== sourceSlug);
+        if (targetSlug && filtered.includes(targetSlug)) {
+          const pos = filtered.indexOf(targetSlug);
+          filtered.splice(pos, 0, sourceSlug);
+        } else {
+          filtered.push(sourceSlug);
+        }
+        currentHome.splice(0, currentHome.length, ...filtered);
+      } else {
+        const otherFiltered = currentOther.filter((slug) => slug !== sourceSlug);
+        currentOther.splice(0, currentOther.length, ...otherFiltered);
+
+        if (targetSlug && currentHome.includes(targetSlug)) {
+          const targetPos = currentHome.indexOf(targetSlug);
+          if (currentHome.length >= 4) {
+            currentHome.splice(targetPos, 1, sourceSlug);
+            currentOther.unshift(targetSlug);
+          } else {
+            currentHome.splice(targetPos, 0, sourceSlug);
+          }
+        } else {
+          if (currentHome.length >= 4) {
+            const demoted = currentHome.pop();
+            if (demoted) currentOther.unshift(demoted);
+          }
+          currentHome.push(sourceSlug);
+        }
+      }
+    } else {
+      const homeFiltered = currentHome.filter((slug) => slug !== sourceSlug);
+      const otherFiltered = currentOther.filter((slug) => slug !== sourceSlug);
+      if (targetSlug && otherFiltered.includes(targetSlug)) {
+        const pos = otherFiltered.indexOf(targetSlug);
+        otherFiltered.splice(pos, 0, sourceSlug);
+      } else {
+        otherFiltered.unshift(sourceSlug);
+      }
+      currentHome.splice(0, currentHome.length, ...homeFiltered);
+      currentOther.splice(0, currentOther.length, ...otherFiltered);
+    }
+
+    const nextRows: Work[] = [
+      ...currentHome.map((slug) => ({ ...bySlug.get(slug)!, featured: true })),
+      ...currentOther.map((slug) => ({ ...bySlug.get(slug)!, featured: false })),
+    ];
+
+    onChange(nextRows);
+    const nextIdx = nextRows.findIndex((item) => item.slug === sourceSlug);
+    if (nextIdx >= 0) setIndex(nextIdx);
+  }
+
+  function clearDrag() {
+    setDragSlug(null);
+    setDropZone(null);
+    setDropTargetSlug(null);
+  }
+
+  function renderWorkTile(item: Work, group: "home" | "other") {
+    const isSelected = item.slug === row.slug;
+    const isDragging = dragSlug === item.slug;
+    const isTarget = dropTargetSlug === item.slug && dragSlug !== item.slug;
+    const itemIdx = rows.findIndex((w) => w.slug === item.slug);
+    return (
+      <div
+        key={item.slug}
+        draggable
+        onDragStart={(event) => {
+          setDragSlug(item.slug);
+          event.dataTransfer.effectAllowed = "move";
+          event.dataTransfer.setData("text/plain", item.slug);
+        }}
+        onDragEnd={clearDrag}
+        onDragOver={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          setDropZone(group);
+          setDropTargetSlug(item.slug);
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          const source = dragSlug || event.dataTransfer.getData("text/plain");
+          if (source) moveWork(source, group, item.slug);
+          clearDrag();
+        }}
+        className={`group flex items-center gap-2 rounded-2xl border px-3 py-2 text-sm transition ${
+          isSelected
+            ? "border-sage bg-sage text-white shadow-sm"
+            : "border-line bg-paper text-ink hover:border-umber/40"
+        } ${isDragging ? "opacity-45" : ""} ${isTarget ? "ring-2 ring-umber" : ""}`}
+      >
+        <GripVertical
+          className={`size-4 shrink-0 cursor-grab active:cursor-grabbing ${isSelected ? "text-white/80" : "text-muted"}`}
+          aria-hidden
+        />
+        <button
+          type="button"
+          className="min-w-0 flex-1 text-start"
+          onClick={() => {
+            if (itemIdx >= 0) setIndex(itemIdx);
+          }}
+        >
+          <p className="truncate font-bold">{item.title[lang] || tx("بدون عنوان", "Untitled")}</p>
+          <p className={`text-[11px] ${isSelected ? "text-white/80" : "text-muted"}`}>{item.year}</p>
+        </button>
+        <button
+          type="button"
+          title={
+            group === "home"
+              ? tx("نقل إلى باقي المؤلفات", "Move to remaining works")
+              : tx("إضافة إلى كتب في الرئيسية", "Move to home books")
+          }
+          className={`shrink-0 rounded-xl p-1.5 transition ${
+            isSelected ? "hover:bg-white/15 text-white" : "text-muted hover:bg-canvas hover:text-ink"
+          }`}
+          onClick={(event) => {
+            event.stopPropagation();
+            moveWork(item.slug, group === "home" ? "other" : "home");
+          }}
+        >
+          <ArrowLeftRight className="size-3.5" aria-hidden />
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="mt-5 grid gap-4 lg:grid-cols-[16rem_1fr]">
-      <Picker titles={rows.map((item) => item.title[lang])} index={index} setIndex={setIndex} onAdd={onAdd} />
-      <div className="card grid gap-4 p-5">
+    <div className="mt-5 grid gap-5 lg:grid-cols-[20rem_1fr]">
+      <div className="grid content-start gap-4">
+        <button type="button" className="pill pill-quiet w-full" onClick={onAdd}>
+          <Plus className="size-4" aria-hidden />
+          {tx("إضافة مؤلَّف جديد", "Add new work")}
+        </button>
+
+        <div
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDropZone("home");
+            setDropTargetSlug(null);
+          }}
+          onDragLeave={() => {
+            setDropZone((prev) => (prev === "home" ? null : prev));
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const source = dragSlug || event.dataTransfer.getData("text/plain");
+            if (source) moveWork(source, "home");
+            clearDrag();
+          }}
+          className={`card grid gap-2.5 p-3.5 transition ${
+            dropZone === "home" ? "border-umber bg-umber/5 ring-2 ring-umber/30" : ""
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-extrabold text-umber">{tx("كتب في الرئيسية", "Books on Home")}</h3>
+            <span className="chip !py-0.5 !text-[11px]" dir="ltr">
+              {homeWorks.length} / 4
+            </span>
+          </div>
+          <p className="text-[11px] leading-relaxed text-muted">
+            {tx(
+              "اسحب وأفلت الكتب هنا أو بدّلها مع القسم الآخر لعرض حتى 4 كتب في الصفحة الرئيسية.",
+              "Drag & drop up to 4 books here to display them on the home page.",
+            )}
+          </p>
+          <div className="grid gap-2">
+            {homeWorks.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
+                {tx("اسحب كتاباً إلى هنا", "Drop a book here")}
+              </div>
+            ) : (
+              homeWorks.map((item) => renderWorkTile(item, "home"))
+            )}
+          </div>
+        </div>
+
+        <div
+          onDragOver={(event) => {
+            event.preventDefault();
+            setDropZone("other");
+            setDropTargetSlug(null);
+          }}
+          onDragLeave={() => {
+            setDropZone((prev) => (prev === "other" ? null : prev));
+          }}
+          onDrop={(event) => {
+            event.preventDefault();
+            const source = dragSlug || event.dataTransfer.getData("text/plain");
+            if (source) moveWork(source, "other");
+            clearDrag();
+          }}
+          className={`card grid gap-2.5 p-3.5 transition ${
+            dropZone === "other" ? "border-sage bg-sage/5 ring-2 ring-sage/30" : ""
+          }`}
+        >
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-extrabold">{tx("باقي المؤلفات", "Remaining Works")}</h3>
+            <span className="chip !py-0.5 !text-[11px]" dir="ltr">
+              {otherWorks.length}
+            </span>
+          </div>
+          <div className="hide-scroll grid max-h-[28rem] gap-2 overflow-y-auto pe-0.5">
+            {otherWorks.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-line px-3 py-4 text-center text-xs text-muted">
+                {tx("اسحب كتاباً لإزالته من الرئيسية", "Drop a book to remove from home")}
+              </div>
+            ) : (
+              otherWorks.map((item) => renderWorkTile(item, "other"))
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="card grid content-start gap-4 p-5">
         <label className="grid gap-1 text-sm font-bold">
           {tx("العنوان العربي", "Arabic title")}
           <input
@@ -1273,16 +1588,16 @@ function WorkEditor({
         <label className="flex items-center gap-2 text-sm font-bold">
           <input
             type="checkbox"
-            checked={Boolean(row.featured)}
-            onChange={(event) => patch({ featured: event.target.checked })}
+            checked={homeSlugSet.has(row.slug)}
+            onChange={(event) => moveWork(row.slug, event.target.checked ? "home" : "other")}
           />
-          {tx("يظهر في البداية (مؤلفات دكتور موسى)", "Show on the home shelf")}
+          {tx("ضمن قسم «كتب في الرئيسية» (4 كتب كحد أقصى)", "In “Books on Home” (up to 4 books)")}
         </label>
         <button
           type="button"
           className="pill pill-quiet w-fit"
           onClick={() => {
-            onChange(rows.filter((_, i) => i !== index));
+            onChange(rows.filter((item) => item.slug !== row.slug));
             setIndex(0);
           }}
         >
@@ -1571,6 +1886,500 @@ function GatheringEditor({
             </button>
           </div>
         )}
+      </div>
+    </div>
+  );
+}
+
+function ArchiveTabEditor({
+  draft,
+  setDraft,
+  onGoSection,
+}: {
+  draft: ArchiveView;
+  setDraft: (next: ArchiveView) => void;
+  onGoSection: (section: Section) => void;
+}) {
+  const { tx } = useI18n();
+  const archiveArticleCount = draft.articles.filter((item) => item.kind === "archive").length;
+
+  return (
+    <div className="mt-5 grid gap-5">
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-extrabold">{tx("ملخص الأرشيف والوصول السريع", "Archive Summary & Quick Links")}</h2>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "إدارة جميع مكونات الأرشيف: صفحة «اسأل الأرشيف»، وقاعدة الحقائق الموثقة، والمؤهلات العلمية، والجوائز المختارة.",
+                "Manage all archive resources: the Ask the Archive page, documented facts, academic degrees, and selected awards.",
+              )}
+            </p>
+          </div>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <button type="button" className="rounded-2xl border border-line bg-canvas/60 p-3 text-start hover:border-umber/40" onClick={() => onGoSection("works")}>
+            <p className="text-2xl font-extrabold text-umber">{draft.works.length}</p>
+            <p className="mt-1 text-xs font-bold">{tx("مؤلفات في الأرشيف", "Works in archive")}</p>
+          </button>
+          <button type="button" className="rounded-2xl border border-line bg-canvas/60 p-3 text-start hover:border-umber/40" onClick={() => onGoSection("articles")}>
+            <p className="text-2xl font-extrabold text-umber">{archiveArticleCount}</p>
+            <p className="mt-1 text-xs font-bold">{tx("مواد ونصوص أرشيفية", "Archive essays")}</p>
+          </button>
+          <button type="button" className="rounded-2xl border border-line bg-canvas/60 p-3 text-start hover:border-umber/40" onClick={() => onGoSection("gatherings")}>
+            <p className="text-2xl font-extrabold text-umber">{draft.gatherings.length}</p>
+            <p className="mt-1 text-xs font-bold">{tx("مؤتمرات وندوات", "Gatherings & prizes")}</p>
+          </button>
+          <div className="rounded-2xl border border-line bg-canvas/60 p-3">
+            <p className="text-2xl font-extrabold text-sage">{draft.awards.length}</p>
+            <p className="mt-1 text-xs font-bold">{tx("جوائز موثقة", "Documented awards")}</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <h2 className="text-xl font-extrabold">{tx("إعدادات صفحة «اسأل الأرشيف»", "“Ask the Archive” Page Settings")}</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الشارة — عربي", "Badge — Arabic")}
+            <input
+              className="field"
+              value={draft.askSection.badge.ar}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  askSection: {
+                    ...draft.askSection,
+                    badge: { ...draft.askSection.badge, ar: event.target.value },
+                  },
+                })
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الشارة — إنجليزي", "Badge — English")}
+            <input
+              className="field"
+              value={draft.askSection.badge.en}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  askSection: {
+                    ...draft.askSection,
+                    badge: { ...draft.askSection.badge, en: event.target.value },
+                  },
+                })
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("العنوان الرئيسي — عربي", "Title — Arabic")}
+            <input
+              className="field"
+              value={draft.askSection.title.ar}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  askSection: {
+                    ...draft.askSection,
+                    title: { ...draft.askSection.title, ar: event.target.value },
+                  },
+                })
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("العنوان الرئيسي — إنجليزي", "Title — English")}
+            <input
+              className="field"
+              value={draft.askSection.title.en}
+              onChange={(event) =>
+                setDraft({
+                  ...draft,
+                  askSection: {
+                    ...draft.askSection,
+                    title: { ...draft.askSection.title, en: event.target.value },
+                  },
+                })
+              }
+            />
+          </label>
+        </div>
+        <label className="grid gap-1 text-sm font-bold">
+          {tx("النص التوضيحي — عربي", "Subtitle — Arabic")}
+          <textarea
+            className="field min-h-20"
+            value={draft.askSection.subtitle.ar}
+            onChange={(event) =>
+              setDraft({
+                ...draft,
+                askSection: {
+                  ...draft.askSection,
+                  subtitle: { ...draft.askSection.subtitle, ar: event.target.value },
+                },
+              })
+            }
+          />
+        </label>
+        <label className="grid gap-1 text-sm font-bold">
+          {tx("النص التوضيحي — إنجليزي", "Subtitle — English")}
+          <textarea
+            className="field min-h-20"
+            value={draft.askSection.subtitle.en}
+            onChange={(event) =>
+              setDraft({
+                ...draft,
+                askSection: {
+                  ...draft.askSection,
+                  subtitle: { ...draft.askSection.subtitle, en: event.target.value },
+                },
+              })
+            }
+          />
+        </label>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-2 rounded-2xl border border-line bg-canvas/60 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-extrabold">{tx("الأسئلة المقترحة — عربي", "Suggested Prompts — Arabic")}</p>
+              <button
+                type="button"
+                className="pill pill-quiet !min-h-8 !px-2.5 !text-xs"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    askSection: {
+                      ...draft.askSection,
+                      prompts: {
+                        ...draft.askSection.prompts,
+                        ar: [...draft.askSection.prompts.ar, "سؤال جديد"],
+                      },
+                    },
+                  })
+                }
+              >
+                <Plus className="size-3.5" aria-hidden />
+                {tx("إضافة", "Add")}
+              </button>
+            </div>
+            {draft.askSection.prompts.ar.map((prompt, idx) => (
+              <div key={idx} className="flex gap-2">
+                <input
+                  className="field !py-2 !text-sm"
+                  value={prompt}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      askSection: {
+                        ...draft.askSection,
+                        prompts: {
+                          ...draft.askSection.prompts,
+                          ar: draft.askSection.prompts.ar.map((p, i) => (i === idx ? event.target.value : p)),
+                        },
+                      },
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  className="pill pill-quiet !min-h-9 !px-2.5"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      askSection: {
+                        ...draft.askSection,
+                        prompts: {
+                          ...draft.askSection.prompts,
+                          ar: draft.askSection.prompts.ar.filter((_, i) => i !== idx),
+                        },
+                      },
+                    })
+                  }
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                </button>
+              </div>
+            ))}
+          </div>
+
+          <div className="grid gap-2 rounded-2xl border border-line bg-canvas/60 p-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <p className="text-sm font-extrabold">{tx("الأسئلة المقترحة — إنجليزي", "Suggested Prompts — English")}</p>
+              <button
+                type="button"
+                className="pill pill-quiet !min-h-8 !px-2.5 !text-xs"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    askSection: {
+                      ...draft.askSection,
+                      prompts: {
+                        ...draft.askSection.prompts,
+                        en: [...draft.askSection.prompts.en, "New prompt"],
+                      },
+                    },
+                  })
+                }
+              >
+                <Plus className="size-3.5" aria-hidden />
+                {tx("إضافة", "Add")}
+              </button>
+            </div>
+            {draft.askSection.prompts.en.map((prompt, idx) => (
+              <div key={idx} className="flex gap-2">
+                <input
+                  className="field !py-2 !text-sm"
+                  value={prompt}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      askSection: {
+                        ...draft.askSection,
+                        prompts: {
+                          ...draft.askSection.prompts,
+                          en: draft.askSection.prompts.en.map((p, i) => (i === idx ? event.target.value : p)),
+                        },
+                      },
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  className="pill pill-quiet !min-h-9 !px-2.5"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      askSection: {
+                        ...draft.askSection,
+                        prompts: {
+                          ...draft.askSection.prompts,
+                          en: draft.askSection.prompts.en.filter((_, i) => i !== idx),
+                        },
+                      },
+                    })
+                  }
+                >
+                  <Trash2 className="size-3.5" aria-hidden />
+                </button>
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-extrabold">{tx("سجل الحقائق الموثقة للأرشيف", "Documented Archive Fact Sheet")}</h2>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "هذا السجل الموثّق يُستخدم مرجعاً للإجابة عن أسئلة الزوار في صفحة «اسأل الأرشيف».",
+                "This verified record is used as the reference when answering questions in “Ask the Archive”.",
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="pill pill-quiet !min-h-9 !px-3 !text-xs"
+            onClick={() => setDraft({ ...draft, archiveFacts: factSheet(draft.works) })}
+          >
+            <RefreshCw className="size-3.5" aria-hidden />
+            {tx("تحديث من قائمة المؤلفات الحالية", "Sync from current works")}
+          </button>
+        </div>
+        <textarea
+          className="field min-h-48 text-sm leading-relaxed"
+          value={draft.archiveFacts}
+          onChange={(event) => setDraft({ ...draft, archiveFacts: event.target.value })}
+        />
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-extrabold">{tx("المؤهلات العلمية في الأرشيف", "Academic Degrees")}</h2>
+          <button
+            type="button"
+            className="pill pill-quiet !min-h-9 !px-3 !text-xs"
+            onClick={() =>
+              setDraft({
+                ...draft,
+                education: [
+                  ...draft.education,
+                  {
+                    year: String(new Date().getFullYear()),
+                    title: { ar: "درجة علمية جديدة", en: "New degree" },
+                    detail: { ar: "", en: "" },
+                  },
+                ],
+              })
+            }
+          >
+            <Plus className="size-3.5" aria-hidden />
+            {tx("إضافة مؤهل", "Add degree")}
+          </button>
+        </div>
+        <div className="grid gap-3">
+          {draft.education.map((item, idx) => (
+            <div key={idx} className="grid gap-2 rounded-2xl border border-line bg-canvas/60 p-3.5">
+              <div className="grid gap-2 sm:grid-cols-[8rem_1fr_1fr_auto]">
+                <input
+                  className="field !py-2 !text-sm"
+                  placeholder={tx("السنة", "Year")}
+                  value={item.year}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      education: draft.education.map((ed, i) => (i === idx ? { ...ed, year: event.target.value } : ed)),
+                    })
+                  }
+                />
+                <input
+                  className="field !py-2 !text-sm"
+                  placeholder={tx("المؤهل — عربي", "Degree — AR")}
+                  value={item.title.ar}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      education: draft.education.map((ed, i) =>
+                        i === idx ? { ...ed, title: { ...ed.title, ar: event.target.value } } : ed,
+                      ),
+                    })
+                  }
+                />
+                <input
+                  className="field !py-2 !text-sm"
+                  placeholder={tx("المؤهل — إنجليزي", "Degree — EN")}
+                  value={item.title.en}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      education: draft.education.map((ed, i) =>
+                        i === idx ? { ...ed, title: { ...ed.title, en: event.target.value } } : ed,
+                      ),
+                    })
+                  }
+                />
+                <button
+                  type="button"
+                  className="pill pill-quiet !min-h-9 !px-3"
+                  onClick={() =>
+                    setDraft({
+                      ...draft,
+                      education: draft.education.filter((_, i) => i !== idx),
+                    })
+                  }
+                >
+                  <Trash2 className="size-4" aria-hidden />
+                </button>
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                <input
+                  className="field !py-2 !text-sm"
+                  placeholder={tx("التفاصيل — عربي", "Detail — AR")}
+                  value={item.detail.ar}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      education: draft.education.map((ed, i) =>
+                        i === idx ? { ...ed, detail: { ...ed.detail, ar: event.target.value } } : ed,
+                      ),
+                    })
+                  }
+                />
+                <input
+                  className="field !py-2 !text-sm"
+                  placeholder={tx("التفاصيل — إنجليزي", "Detail — EN")}
+                  value={item.detail.en}
+                  onChange={(event) =>
+                    setDraft({
+                      ...draft,
+                      education: draft.education.map((ed, i) =>
+                        i === idx ? { ...ed, detail: { ...ed.detail, en: event.target.value } } : ed,
+                      ),
+                    })
+                  }
+                />
+              </div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xl font-extrabold">{tx("الجوائز المختارة في الأرشيف", "Selected Awards")}</h2>
+          <button
+            type="button"
+            className="pill pill-quiet !min-h-9 !px-3 !text-xs"
+            onClick={() =>
+              setDraft({
+                ...draft,
+                awards: [
+                  ...draft.awards,
+                  { year: new Date().getFullYear(), title: { ar: "جائزة جديدة", en: "New award" } },
+                ],
+              })
+            }
+          >
+            <Plus className="size-3.5" aria-hidden />
+            {tx("إضافة جائزة", "Add award")}
+          </button>
+        </div>
+        <div className="grid gap-3">
+          {draft.awards.map((item, idx) => (
+            <div key={idx} className="grid gap-2 rounded-2xl border border-line bg-canvas/60 p-3 sm:grid-cols-[7rem_1fr_1fr_auto]">
+              <input
+                type="number"
+                className="field !py-2 !text-sm"
+                value={item.year}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    awards: draft.awards.map((aw, i) => (i === idx ? { ...aw, year: Number(event.target.value) } : aw)),
+                  })
+                }
+              />
+              <input
+                className="field !py-2 !text-sm"
+                placeholder={tx("اسم الجائزة — عربي", "Award — AR")}
+                value={item.title.ar}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    awards: draft.awards.map((aw, i) =>
+                      i === idx ? { ...aw, title: { ...aw.title, ar: event.target.value } } : aw,
+                    ),
+                  })
+                }
+              />
+              <input
+                className="field !py-2 !text-sm"
+                placeholder={tx("اسم الجائزة — إنجليزي", "Award — EN")}
+                value={item.title.en}
+                onChange={(event) =>
+                  setDraft({
+                    ...draft,
+                    awards: draft.awards.map((aw, i) =>
+                      i === idx ? { ...aw, title: { ...aw.title, en: event.target.value } } : aw,
+                    ),
+                  })
+                }
+              />
+              <button
+                type="button"
+                className="pill pill-quiet !min-h-9 !px-3"
+                onClick={() =>
+                  setDraft({
+                    ...draft,
+                    awards: draft.awards.filter((_, i) => i !== idx),
+                  })
+                }
+              >
+                <Trash2 className="size-4" aria-hidden />
+              </button>
+            </div>
+          ))}
+        </div>
       </div>
     </div>
   );

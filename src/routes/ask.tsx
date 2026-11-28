@@ -1,28 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Shell } from "@/components/shell";
+import { useCms } from "@/lib/cms";
 import { useI18n } from "@/lib/i18n";
 import { askArchive } from "@/server/ask";
 
 export const Route = createFileRoute("/ask")({ component: AskPage });
 
-const prompts = {
-  ar: [
-    "ما مجالات كتابة الدكتور موسى نجيب موسى؟",
-    "ما رسالة الدكتوراه؟",
-    "اذكر كتباً للأطفال وردت في الأرشيف.",
-    "ما صلة مطاي بسيرته؟",
-  ],
-  en: [
-    "What does Dr. Moussa Naguib Moussa write about?",
-    "What was the doctoral thesis?",
-    "Name children’s books listed in the archive.",
-    "How does Matay figure in his life?",
-  ],
-};
-
 function AskPage() {
-  const { tx, lang } = useI18n();
+  const { archive } = useCms();
+  const { t, tx, lang } = useI18n();
   const [question, setQuestion] = useState("");
   const [answer, setAnswer] = useState("");
   const [mode, setMode] = useState<"live" | "off" | "">("");
@@ -51,19 +38,16 @@ function AskPage() {
     }
   }
 
+  const askPrompts = archive.askSection.prompts[lang] ?? [];
+
   return (
     <Shell>
-      <p className="chip">{tx("مساعد الأرشيف", "Archive assistant")}</p>
-      <h1 className="display mt-4 text-4xl font-extrabold sm:text-5xl">{tx("اسأل الأرشيف", "Ask the archive")}</h1>
-      <p className="mt-3 max-w-2xl text-muted">
-        {tx(
-          "يجيب من السيرة والمؤلفات الموثقة في هذا الموقع فقط. لا يتقمص صوت الكاتب، ولا يخترع اقتباسات.",
-          "It answers only from the life and titles documented on this site. It does not impersonate the writer or invent quotations.",
-        )}
-      </p>
+      <p className="chip">{t(archive.askSection.badge)}</p>
+      <h1 className="display mt-4 text-4xl font-extrabold sm:text-5xl">{t(archive.askSection.title)}</h1>
+      <p className="mt-3 max-w-2xl text-muted">{t(archive.askSection.subtitle)}</p>
       <div className="mt-6 flex flex-wrap gap-2">
-        {prompts[lang].map((prompt) => (
-          <button key={prompt} type="button" className="pill pill-quiet" onClick={() => setQuestion(prompt)}>
+        {askPrompts.map((prompt, idx) => (
+          <button key={`${prompt}-${idx}`} type="button" className="pill pill-quiet" onClick={() => setQuestion(prompt)}>
             {prompt}
           </button>
         ))}

@@ -1,5 +1,5 @@
 import { Link, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Feather, Menu, Search, X } from "lucide-react";
+import { BookOpen, Menu, Search, X } from "lucide-react";
 import { useMemo, useState, type ReactNode } from "react";
 import { useCms } from "@/lib/cms";
 import { useI18n } from "@/lib/i18n";
@@ -73,10 +73,6 @@ export function Shell({ children }: { children: ReactNode }) {
             );
           })}
         </nav>
-        <Link to="/studio" className="pill pill-quiet mt-4 w-full">
-          <Feather className="size-4" aria-hidden />
-          {tx("استوديو التحرير", "Editorial studio")}
-        </Link>
       </aside>
 
       <div className="min-w-0 flex-1">
@@ -101,9 +97,6 @@ export function Shell({ children }: { children: ReactNode }) {
             >
               {lang === "ar" ? "EN" : "عربي"}
             </button>
-            <Link to="/studio" className="pill pill-quiet hidden sm:inline-flex lg:hidden">
-              {tx("تحرير", "Edit")}
-            </Link>
           </div>
           <nav className="hide-scroll flex gap-2 overflow-x-auto px-4 pb-3 lg:hidden">
             {nav.map((item) => {
