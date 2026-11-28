@@ -1,0 +1,36 @@
+{
+  "url": "http://127.0.0.1:8080/",
+  "viewports": {
+    "desktop": {
+      "width": 1280,
+      "height": 800,
+      "status": 200,
+      "title": "موسى نجيب موسى",
+      "hasCanvas": false,
+      "bodyTextLen": 1486,
+      "bodyTextHash": "6df7fc85de223759aaea144b8feadb6909915ddd507711afed2402abf3131bb1",
+      "bodyTextPrefix": "أرشيف أدبي موسى نجيب موسى قاص · روائي · خدمة اجتماعية البداية ال",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview.png"
+    },
+    "mobile": {
+      "width": 390,
+      "height": 844,
+      "status": 200,
+      "title": "موسى نجيب موسى",
+      "hasCanvas": false,
+      "bodyTextLen": 1403,
+      "bodyTextHash": "5dcf217d3d14df8121f96c35ec87799d4a9076438777f670488bc81c240d4ea9",
+      "bodyTextPrefix": "موسى نجيب موسى فهرس EN البداية السيرة المؤلفات مقالات مؤتمرات اس",
+      "horizontalOverflow": false,
+      "consoleErrors": [],
+      "pageErrors": [],
+      "screenshot": "/workspace/screenshots/app-builder-preview-mobile.png"
+    }
+  },
+  "brandWarnings": [],
+  "authWarnings": [],
+  "verdictFile": "/workspace/screenshots/app-builder-preview.json"
+}
