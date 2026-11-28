@@ -15,8 +15,9 @@ const nav = [
 ] as const;
 
 export function Shell({ children }: { children: ReactNode }) {
-  const { tx, lang, setLang } = useI18n();
+  const { t, tx, lang, setLang } = useI18n();
   const { archive } = useCms();
+  const brand = archive.brand;
   const path = useRouterState({ select: (s) => s.location.pathname });
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState("");
@@ -49,12 +50,21 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-canvas text-ink lg:flex">
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col border-e border-line bg-paper/80 px-5 py-7 lg:flex">
         <Link to="/" className="block">
-          <span className="chip">{tx("أرشيف أدبي", "A literary archive")}</span>
-          <span className="display mt-4 block text-2xl font-extrabold leading-tight">
-            {tx("موسى نجيب موسى", "Moussa Naguib")}
-          </span>
+          <span className="chip">{t(brand.siteBadge)}</span>
+          <div className="mt-4 flex items-center gap-3">
+            {brand.showLogoInHeader && brand.logoUrl && (
+              <img
+                src={brand.logoUrl}
+                alt={t(brand.siteName)}
+                className="size-10 shrink-0 rounded-full border border-line object-cover"
+              />
+            )}
+            <span className="display block text-2xl font-extrabold leading-tight">
+              {t(brand.siteName)}
+            </span>
+          </div>
           <span className="mt-2 block text-sm text-muted">
-            {tx("قاص · روائي · خدمة اجتماعية", "Fiction · social work")}
+            {t(brand.siteTagline)}
           </span>
         </Link>
         <nav className="mt-8 flex flex-1 flex-col gap-1">
@@ -78,12 +88,19 @@ export function Shell({ children }: { children: ReactNode }) {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-30 border-b border-line bg-canvas/80 backdrop-blur-md">
           <div className="flex items-center gap-3 px-4 py-3 sm:px-6">
-            <Link to="/" className="min-w-0 flex-1 lg:flex-none">
+            <Link to="/" className="flex min-w-0 flex-1 items-center gap-2.5 lg:flex-none">
+              {brand.showLogoInHeader && brand.logoUrl && (
+                <img
+                  src={brand.logoUrl}
+                  alt={t(brand.siteName)}
+                  className="size-8 shrink-0 rounded-full border border-line object-cover lg:hidden"
+                />
+              )}
               <span className="block truncate text-base font-extrabold lg:hidden">
-                {tx("موسى نجيب موسى", "Moussa Naguib")}
+                {t(brand.siteName)}
               </span>
               <span className="hidden text-sm font-bold text-muted lg:block">
-                {tx("موقع الدكتور موسى نجيب موسى", "Dr. Moussa Naguib Moussa")}
+                {t(brand.headerLabel)}
               </span>
             </Link>
             <button type="button" className="pill pill-quiet" onClick={() => setOpen(true)}>
@@ -122,13 +139,8 @@ export function Shell({ children }: { children: ReactNode }) {
           <div className="mx-auto flex max-w-5xl flex-col gap-6">
             <div className="flex flex-wrap items-end justify-between gap-4">
               <div>
-                <p className="display text-2xl font-extrabold">{tx("موسى نجيب موسى", "Moussa Naguib Moussa")}</p>
-                <p className="mt-1 max-w-md text-sm text-muted">
-                  {tx(
-                    "أرشيف تعريفي مبني على السير المنشورة. ليس ناطقاً رسمياً إلا حين ينشر المشرف من الاستوديو.",
-                    "An introductory archive drawn from published biographies. It speaks for the studio only after a supervisor publishes.",
-                  )}
-                </p>
+                <p className="display text-2xl font-extrabold">{t(brand.siteName)}</p>
+                <p className="mt-1 max-w-md text-sm text-muted">{t(brand.footerNote)}</p>
               </div>
               <Link to="/ask" className="pill pill-primary">
                 <BookOpen className="size-4" aria-hidden />

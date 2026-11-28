@@ -1,17 +1,41 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { ArrowLeftRight, Check, GripVertical, Lock, LogOut, Plus, RefreshCw, Trash2 } from "lucide-react";
+import {
+  ArrowLeftRight,
+  Check,
+  ExternalLink,
+  Globe,
+  GripVertical,
+  Lock,
+  LogOut,
+  Palette,
+  Plus,
+  RefreshCw,
+  RotateCcw,
+  Search,
+  Share2,
+  Trash2,
+  Upload,
+} from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import {
   categories,
+  DEFAULT_THEME_COLORS,
   factSheet,
+  GOOGLE_KEYWORD_SUGGESTIONS,
+  seedBrand,
+  seedSeo,
+  THEME_PRESETS,
   type Article,
+  type BrandIdentity,
   type Gathering,
+  type SeoConfig,
   type Service,
+  type ThemeColors,
   type Work,
   type WorkCategory,
 } from "@/data/archive";
 import { clearOrders, loadOrders, type PurchaseRequest } from "@/components/buy-request";
-import { DEFAULT_FRAME, ImageFrameEditor } from "@/components/framed-image";
+import { DEFAULT_FRAME, ImageFrameEditor, resizeImageFile } from "@/components/framed-image";
 import { Shell } from "@/components/shell";
 import { useAdminAuth } from "@/lib/admin-auth";
 import { snapshotFrom, useCms, type ArchiveView } from "@/lib/cms";
@@ -34,6 +58,8 @@ const sections = [
   "articles",
   "gatherings",
   "archive",
+  "seo",
+  "identity",
   "services",
   "linksOrders",
 ] as const;
@@ -149,6 +175,8 @@ function Editor() {
     articles: tx("المقالات", "Essays"),
     gatherings: tx("المؤتمرات", "Gatherings"),
     archive: tx("الأرشيف", "Archive"),
+    seo: tx("SEO جوجل", "Google SEO"),
+    identity: tx("الهوية", "Brand Identity"),
     services: tx("الاستشارات والحجوزات", "Consultations"),
     linksOrders: tx("الروابط والطلبات", "Links & Orders"),
   };
@@ -295,6 +323,10 @@ function Editor() {
           }}
         />
       )}
+
+      {section === "seo" && <SeoTabEditor draft={draft} setDraft={setDraft} />}
+
+      {section === "identity" && <IdentityTabEditor draft={draft} setDraft={setDraft} />}
 
       {section === "services" && (
         <ServiceAndBookingsEditor
@@ -2762,3 +2794,1309 @@ function LinksAndOrdersEditor({
     </div>
   );
 }
+
+function SeoTabEditor({
+  draft,
+  setDraft,
+}: {
+  draft: ArchiveView;
+  setDraft: (next: ArchiveView) => void;
+}) {
+  const { tx, lang } = useI18n();
+  const [kwInputAr, setKwInputAr] = useState("");
+  const [kwInputEn, setKwInputEn] = useState("");
+  const [topicInputAr, setTopicInputAr] = useState("");
+  const [topicInputEn, setTopicInputEn] = useState("");
+
+  const seo = draft.seo;
+  const siteUrlDisplay =
+    seo.canonicalUrl.trim() ||
+    (typeof window !== "undefined" ? window.location.origin : "https://example.com");
+
+  function patchSeo(partial: Partial<SeoConfig>) {
+    setDraft({ ...draft, seo: { ...seo, ...partial } });
+  }
+
+  function addKeywords(targetLang: "ar" | "en", raw: string) {
+    const tokens = raw
+      .split(/[,،\n]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (!tokens.length) return;
+    const existing = seo.keywords[targetLang];
+    const merged = [...existing];
+    for (const token of tokens) {
+      if (!merged.includes(token)) merged.push(token);
+    }
+    patchSeo({
+      keywords: { ...seo.keywords, [targetLang]: merged },
+    });
+  }
+
+  function removeKeyword(targetLang: "ar" | "en", word: string) {
+    patchSeo({
+      keywords: {
+        ...seo.keywords,
+        [targetLang]: seo.keywords[targetLang].filter((item) => item !== word),
+      },
+    });
+  }
+
+  function addKnowsAbout(targetLang: "ar" | "en", raw: string) {
+    const tokens = raw
+      .split(/[,،\n]+/)
+      .map((item) => item.trim())
+      .filter(Boolean);
+    if (!tokens.length) return;
+    const existing = seo.schema.knowsAbout[targetLang];
+    const merged = [...existing];
+    for (const token of tokens) {
+      if (!merged.includes(token)) merged.push(token);
+    }
+    patchSeo({
+      schema: {
+        ...seo.schema,
+        knowsAbout: { ...seo.schema.knowsAbout, [targetLang]: merged },
+      },
+    });
+  }
+
+  const previewTitle = (lang === "ar" ? seo.metaTitle.ar : seo.metaTitle.en) || draft.brand.siteName[lang];
+  const previewDesc =
+    (lang === "ar" ? seo.metaDescription.ar : seo.metaDescription.en) || draft.brand.ogDescription[lang];
+  const titleLen = seo.metaTitle.ar.trim().length;
+  const descLen = seo.metaDescription.ar.trim().length;
+  const titleStatus =
+    titleLen >= 30 && titleLen <= 60
+      ? tx("طول مثالي لجوجل", "Optimal length for Google")
+      : titleLen < 30
+        ? tx("قصير نسبياً (المستحسن 30–60 حرفاً)", "Short (30–60 chars recommended)")
+        : tx("طويل وقد يُقتطع في جوجل (المستحسن 30–60 حرفاً)", "May truncate on Google (30–60 recommended)");
+  const descStatus =
+    descLen >= 120 && descLen <= 165
+      ? tx("طول مثالي لجوجل", "Optimal length for Google")
+      : descLen < 120
+        ? tx("قصير نسبياً (المستحسن 120–160 حرفاً)", "Short (120–160 chars recommended)")
+        : tx("طويل وقد يُقتطع في جوجل (المستحسن 120–160 حرفاً)", "May truncate on Google (120–160 recommended)");
+
+  return (
+    <div className="mt-5 grid gap-5">
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-extrabold">
+              <Search className="size-5 text-umber" aria-hidden />
+              {tx("معاينة ظهور الموقع في نتائج بحث جوجل", "Google Search Result Preview (SERP)")}
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "هذا التبويب خاص بالمشرف فقط ولا يظهر للزوار. التعديلات تحقن مباشرة في وسوم الصفحة، خريطة الموقع، والبيانات المنظمة لجوجل.",
+                "Supervisor-only SEO console. Settings populate SSR meta tags, sitemap.xml, robots.txt, and Google Schema.org JSON-LD.",
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="pill pill-quiet !min-h-9 !px-3 !text-xs"
+            onClick={() => patchSeo(seedSeo)}
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+            {tx("استعادة إعدادات SEO الافتراضية", "Reset SEO defaults")}
+          </button>
+        </div>
+
+        <div className="rounded-3xl border border-line bg-white p-5 text-ink shadow-sm">
+          <div className="flex items-center gap-2.5 text-xs">
+            <img
+              src={draft.brand.favicon || "/assets/aistudio/icon_76793ea4.jpg"}
+              alt=""
+              className="size-6 rounded-full border border-line object-cover"
+            />
+            <div className="min-w-0">
+              <p className="truncate font-bold text-[#202124]">{draft.brand.siteName[lang]}</p>
+              <p className="truncate text-[11px] text-[#4d5156]" dir="ltr">
+                {siteUrlDisplay}
+              </p>
+            </div>
+          </div>
+          <p className="mt-2.5 text-lg font-bold leading-snug text-[#1a0dab]">{previewTitle}</p>
+          <p className="mt-1 text-sm leading-relaxed text-[#4d5156]">{previewDesc}</p>
+          {seo.keywords[lang].length > 0 && (
+            <div className="mt-3 flex flex-wrap gap-1.5 border-t border-line/60 pt-2.5">
+              {seo.keywords[lang].slice(0, 6).map((kw) => (
+                <span key={kw} className="rounded-full bg-canvas px-2.5 py-0.5 text-[11px] font-bold text-umber">
+                  {kw}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <h2 className="text-xl font-extrabold">{tx("عنوان البحث والوصف التعريفي (Google Snippets)", "Search Title & Meta Description")}</h2>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-bold">
+            <div className="flex items-center justify-between gap-2">
+              <span>{tx("عنوان الصفحة الرئيسية في جوجل — عربي", "Google Title — Arabic")}</span>
+              <span className="text-[11px] text-umber" dir="ltr">
+                {titleLen} chars
+              </span>
+            </div>
+            <input
+              className="field"
+              value={seo.metaTitle.ar}
+              onChange={(event) => patchSeo({ metaTitle: { ...seo.metaTitle, ar: event.target.value } })}
+            />
+            <span className="text-[11px] font-normal text-muted">{titleStatus}</span>
+          </label>
+
+          <label className="grid gap-1 text-sm font-bold">
+            <span>{tx("عنوان الصفحة الرئيسية في جوجل — إنجليزي", "Google Title — English")}</span>
+            <input
+              className="field"
+              value={seo.metaTitle.en}
+              onChange={(event) => patchSeo({ metaTitle: { ...seo.metaTitle, en: event.target.value } })}
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("قالب عناوين الصفحات الداخلية — عربي", "Subpage Title Template — AR")}
+            <input
+              className="field"
+              placeholder="{page} — {site}"
+              value={seo.titleTemplate.ar}
+              onChange={(event) => patchSeo({ titleTemplate: { ...seo.titleTemplate, ar: event.target.value } })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("قالب عناوين الصفحات الداخلية — إنجليزي", "Subpage Title Template — EN")}
+            <input
+              className="field"
+              placeholder="{page} — {site}"
+              value={seo.titleTemplate.en}
+              onChange={(event) => patchSeo({ titleTemplate: { ...seo.titleTemplate, en: event.target.value } })}
+            />
+          </label>
+        </div>
+
+        <label className="grid gap-1 text-sm font-bold">
+          <div className="flex items-center justify-between gap-2">
+            <span>{tx("الوصف التعريفي في جوجل — عربي", "Meta Description — Arabic")}</span>
+            <span className="text-[11px] text-umber" dir="ltr">
+              {descLen} chars
+            </span>
+          </div>
+          <textarea
+            className="field min-h-20"
+            value={seo.metaDescription.ar}
+            onChange={(event) =>
+              patchSeo({ metaDescription: { ...seo.metaDescription, ar: event.target.value } })
+            }
+          />
+          <span className="text-[11px] font-normal text-muted">{descStatus}</span>
+        </label>
+
+        <label className="grid gap-1 text-sm font-bold">
+          {tx("الوصف التعريفي في جوجل — إنجليزي", "Meta Description — English")}
+          <textarea
+            className="field min-h-20"
+            value={seo.metaDescription.en}
+            onChange={(event) =>
+              patchSeo({ metaDescription: { ...seo.metaDescription, en: event.target.value } })
+            }
+          />
+        </label>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <div>
+          <h2 className="text-xl font-extrabold">{tx("الكلمات والجمل المفتاحية لتصدر جوجل", "Target Keywords & Search Phrases")}</h2>
+          <p className="mt-1 text-xs text-muted">
+            {tx(
+              "أدخل الكلمات والجمل التي يبحث بها الجمهور في جوجل (افصل بين أكثر من جملة بفاصلة أو أضفها واحدة تلو الأخرى).",
+              "Add target keywords and long-tail Google search phrases (comma-separated or one by one).",
+            )}
+          </p>
+        </div>
+
+        <div className="grid gap-5 md:grid-cols-2">
+          <div className="grid content-start gap-3 rounded-2xl border border-line bg-canvas/60 p-4">
+            <p className="text-sm font-extrabold">{tx("الكلمات والجمل المفتاحية — عربي", "Arabic Keywords & Phrases")}</p>
+            <div className="flex gap-2">
+              <input
+                className="field !py-2 !text-sm"
+                placeholder={tx("اكتب كلمة أو جملة بحثية…", "Enter Arabic keyword or phrase…")}
+                value={kwInputAr}
+                onChange={(event) => setKwInputAr(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addKeywords("ar", kwInputAr);
+                    setKwInputAr("");
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="pill pill-primary !min-h-10 shrink-0 !px-4 !text-xs"
+                onClick={() => {
+                  addKeywords("ar", kwInputAr);
+                  setKwInputAr("");
+                }}
+              >
+                <Plus className="size-3.5" aria-hidden />
+                {tx("إضافة", "Add")}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              {seo.keywords.ar.map((kw) => (
+                <span key={kw} className="chip gap-1.5 !py-1">
+                  <span>{kw}</span>
+                  <button
+                    type="button"
+                    className="text-muted hover:text-ink"
+                    onClick={() => removeKeyword("ar", kw)}
+                    aria-label={tx(`حذف ${kw}`, `Remove ${kw}`)}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="border-t border-line pt-3">
+              <p className="mb-2 text-xs font-bold text-muted">{tx("اقتراحات جوجل السريعة:", "Quick Google suggestions:")}</p>
+              <div className="flex flex-wrap gap-1.5">
+                {GOOGLE_KEYWORD_SUGGESTIONS.ar
+                  .filter((s) => !seo.keywords.ar.includes(s))
+                  .map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      className="rounded-full border border-dashed border-umber/40 px-2.5 py-1 text-[11px] font-bold text-umber hover:bg-umber/5"
+                      onClick={() => addKeywords("ar", suggestion)}
+                    >
+                      + {suggestion}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="grid content-start gap-3 rounded-2xl border border-line bg-canvas/60 p-4">
+            <p className="text-sm font-extrabold">{tx("الكلمات والجمل المفتاحية — إنجليزي", "English Keywords & Phrases")}</p>
+            <div className="flex gap-2">
+              <input
+                dir="ltr"
+                className="field !py-2 !text-sm text-start"
+                placeholder="Type English keyword or phrase…"
+                value={kwInputEn}
+                onChange={(event) => setKwInputEn(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addKeywords("en", kwInputEn);
+                    setKwInputEn("");
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="pill pill-primary !min-h-10 shrink-0 !px-4 !text-xs"
+                onClick={() => {
+                  addKeywords("en", kwInputEn);
+                  setKwInputEn("");
+                }}
+              >
+                <Plus className="size-3.5" aria-hidden />
+                {tx("إضافة", "Add")}
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-2" dir="ltr">
+              {seo.keywords.en.map((kw) => (
+                <span key={kw} className="chip gap-1.5 !py-1">
+                  <span>{kw}</span>
+                  <button
+                    type="button"
+                    className="text-muted hover:text-ink"
+                    onClick={() => removeKeyword("en", kw)}
+                    aria-label={`Remove ${kw}`}
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+            <div className="border-t border-line pt-3">
+              <p className="mb-2 text-xs font-bold text-muted">{tx("اقتراحات إنجليزية:", "English suggestions:")}</p>
+              <div className="flex flex-wrap gap-1.5" dir="ltr">
+                {GOOGLE_KEYWORD_SUGGESTIONS.en
+                  .filter((s) => !seo.keywords.en.includes(s))
+                  .map((suggestion) => (
+                    <button
+                      key={suggestion}
+                      type="button"
+                      className="rounded-full border border-dashed border-umber/40 px-2.5 py-1 text-[11px] font-bold text-umber hover:bg-umber/5"
+                      onClick={() => addKeywords("en", suggestion)}
+                    >
+                      + {suggestion}
+                    </button>
+                  ))}
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <h2 className="text-xl font-extrabold">{tx("الفهرسة، التحقق من جوجل، وخريطة الموقع", "Google Indexing, Search Console & Sitemap")}</h2>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("سياسة الزحف والفهرسة (Robots)", "Robots Crawling Policy")}
+            <select
+              className="field"
+              value={seo.robots}
+              onChange={(event) => patchSeo({ robots: event.target.value as SeoConfig["robots"] })}
+            >
+              <option value="index, follow">{tx("فهرسة وتتبع الروابط (index, follow) — موصى به", "index, follow (Recommended)")}</option>
+              <option value="index, nofollow">{tx("فهرسة دون تتبع الروابط (index, nofollow)", "index, nofollow")}</option>
+              <option value="noindex, follow">{tx("منع الفهرسة مع تتبع الروابط (noindex, follow)", "noindex, follow")}</option>
+              <option value="noindex, nofollow">{tx("إخفاء الموقع عن محركات البحث (noindex, nofollow)", "noindex, nofollow")}</option>
+            </select>
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("النطاق الرسمي الموثّق (Canonical Base URL)", "Canonical Base URL")}
+            <input
+              dir="ltr"
+              className="field text-start"
+              placeholder="https://drmoussa.com"
+              value={seo.canonicalUrl}
+              onChange={(event) => patchSeo({ canonicalUrl: event.target.value })}
+            />
+          </label>
+        </div>
+
+        <label className="grid gap-1 text-sm font-bold">
+          {tx("رمز التحقق في Google Search Console (meta google-site-verification)", "Google Search Console Verification Code")}
+          <input
+            dir="ltr"
+            className="field text-start"
+            placeholder="xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            value={seo.googleSiteVerification}
+            onChange={(event) => patchSeo({ googleSiteVerification: event.target.value })}
+          />
+        </label>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-canvas/60 p-4">
+          <div>
+            <p className="text-sm font-extrabold">{tx("ملفات الزحف التلقائية لمحرك بحث جوجل", "Automatic Google Crawler Endpoints")}</p>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "يتم تحديث خريطة الموقع تلقائياً بجميع صفحات الكتب والمقالات، وتُستثنى لوحة التحكم وصفحة الدخول من الفهرسة.",
+                "sitemap.xml automatically includes all works and articles, while /studio and /login stay noindex.",
+              )}
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <a href="/sitemap.xml" target="_blank" rel="noreferrer" className="pill pill-quiet !min-h-9 !px-3 !text-xs">
+              <ExternalLink className="size-3.5" aria-hidden />
+              sitemap.xml
+            </a>
+            <a href="/robots.txt" target="_blank" rel="noreferrer" className="pill pill-quiet !min-h-9 !px-3 !text-xs">
+              <ExternalLink className="size-3.5" aria-hidden />
+              robots.txt
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-extrabold">{tx("البيانات المنظمة لجوجل (Schema.org JSON-LD)", "Google Structured Data (Rich Results)")}</h2>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "تساعد جوجل على فهم هوية الكاتب، مؤهلاته، مؤلفاته، وروابطه الرسمية لبناء بطاقة المعرفة.",
+                "Helps Google build a Knowledge Graph entity for the author, books, and official links.",
+              )}
+            </p>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-bold">
+            <input
+              type="checkbox"
+              checked={seo.schema.enabled}
+              onChange={(event) => patchSeo({ schema: { ...seo.schema, enabled: event.target.checked } })}
+            />
+            {tx("تفعيل Schema.org", "Enable JSON-LD")}
+          </label>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الاسم الكامل في Schema — عربي", "Person Name — AR")}
+            <input
+              className="field"
+              value={seo.schema.personName.ar}
+              onChange={(event) =>
+                patchSeo({
+                  schema: { ...seo.schema, personName: { ...seo.schema.personName, ar: event.target.value } },
+                })
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الاسم الكامل في Schema — إنجليزي", "Person Name — EN")}
+            <input
+              className="field"
+              value={seo.schema.personName.en}
+              onChange={(event) =>
+                patchSeo({
+                  schema: { ...seo.schema, personName: { ...seo.schema.personName, en: event.target.value } },
+                })
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الصفة المهنية — عربي", "Job Title — AR")}
+            <input
+              className="field"
+              value={seo.schema.jobTitle.ar}
+              onChange={(event) =>
+                patchSeo({
+                  schema: { ...seo.schema, jobTitle: { ...seo.schema.jobTitle, ar: event.target.value } },
+                })
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الصفة المهنية — إنجليزي", "Job Title — EN")}
+            <input
+              className="field"
+              value={seo.schema.jobTitle.en}
+              onChange={(event) =>
+                patchSeo({
+                  schema: { ...seo.schema, jobTitle: { ...seo.schema.jobTitle, en: event.target.value } },
+                })
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("المدينة / المحافظة — عربي", "Locality — AR")}
+            <input
+              className="field"
+              value={seo.schema.locality.ar}
+              onChange={(event) =>
+                patchSeo({
+                  schema: { ...seo.schema, locality: { ...seo.schema.locality, ar: event.target.value } },
+                })
+              }
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الدولة — عربي", "Country — AR")}
+            <input
+              className="field"
+              value={seo.schema.country.ar}
+              onChange={(event) =>
+                patchSeo({
+                  schema: { ...seo.schema, country: { ...seo.schema.country, ar: event.target.value } },
+                })
+              }
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-2 rounded-2xl border border-line bg-canvas/60 p-3.5">
+            <p className="text-xs font-extrabold">{tx("مجالات التخصص في جوجل (knowsAbout) — عربي", "Expertise Topics — AR")}</p>
+            <div className="flex gap-2">
+              <input
+                className="field !py-2 !text-sm"
+                placeholder={tx("تخصص جديد…", "New topic…")}
+                value={topicInputAr}
+                onChange={(event) => setTopicInputAr(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addKnowsAbout("ar", topicInputAr);
+                    setTopicInputAr("");
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="pill pill-quiet !min-h-9 shrink-0 !px-3 !text-xs"
+                onClick={() => {
+                  addKnowsAbout("ar", topicInputAr);
+                  setTopicInputAr("");
+                }}
+              >
+                <Plus className="size-3.5" aria-hidden />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5">
+              {seo.schema.knowsAbout.ar.map((topic) => (
+                <span key={topic} className="chip gap-1 !py-0.5 !text-xs">
+                  <span>{topic}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchSeo({
+                        schema: {
+                          ...seo.schema,
+                          knowsAbout: {
+                            ...seo.schema.knowsAbout,
+                            ar: seo.schema.knowsAbout.ar.filter((item) => item !== topic),
+                          },
+                        },
+                      })
+                    }
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-2 rounded-2xl border border-line bg-canvas/60 p-3.5">
+            <p className="text-xs font-extrabold">{tx("مجالات التخصص في جوجل (knowsAbout) — إنجليزي", "Expertise Topics — EN")}</p>
+            <div className="flex gap-2">
+              <input
+                dir="ltr"
+                className="field !py-2 !text-sm text-start"
+                placeholder="New topic…"
+                value={topicInputEn}
+                onChange={(event) => setTopicInputEn(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter") {
+                    event.preventDefault();
+                    addKnowsAbout("en", topicInputEn);
+                    setTopicInputEn("");
+                  }
+                }}
+              />
+              <button
+                type="button"
+                className="pill pill-quiet !min-h-9 shrink-0 !px-3 !text-xs"
+                onClick={() => {
+                  addKnowsAbout("en", topicInputEn);
+                  setTopicInputEn("");
+                }}
+              >
+                <Plus className="size-3.5" aria-hidden />
+              </button>
+            </div>
+            <div className="flex flex-wrap gap-1.5" dir="ltr">
+              {seo.schema.knowsAbout.en.map((topic) => (
+                <span key={topic} className="chip gap-1 !py-0.5 !text-xs">
+                  <span>{topic}</span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      patchSeo({
+                        schema: {
+                          ...seo.schema,
+                          knowsAbout: {
+                            ...seo.schema.knowsAbout,
+                            en: seo.schema.knowsAbout.en.filter((item) => item !== topic),
+                          },
+                        },
+                      })
+                    }
+                  >
+                    ×
+                  </button>
+                </span>
+              ))}
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function IdentityTabEditor({
+  draft,
+  setDraft,
+}: {
+  draft: ArchiveView;
+  setDraft: (next: ArchiveView) => void;
+}) {
+  const { tx, lang } = useI18n();
+  const brand = draft.brand;
+
+  function patchBrand(partial: Partial<BrandIdentity>) {
+    setDraft({ ...draft, brand: { ...brand, ...partial } });
+  }
+
+  function patchColors(partial: Partial<ThemeColors>) {
+    setDraft({
+      ...draft,
+      brand: {
+        ...brand,
+        colors: { ...brand.colors, ...partial },
+      },
+    });
+  }
+
+  const colorFields: { key: keyof ThemeColors; ar: string; en: string }[] = [
+    { key: "primary", ar: "اللون الرئيسي (الأزرار والتمييز)", en: "Primary Accent" },
+    { key: "secondary", ar: "اللون الثانوي", en: "Secondary Accent" },
+    { key: "canvas", ar: "لون خلفية الموقع", en: "Canvas Background" },
+    { key: "paper", ar: "لون خلفية البطاقات", en: "Card Surface" },
+    { key: "ink", ar: "لون النص الأساسي", en: "Primary Ink" },
+    { key: "muted", ar: "لون النص الفرعي", en: "Muted Text" },
+    { key: "line", ar: "لون الحدود والفواصل", en: "Borders & Lines" },
+  ];
+
+  const shareHost =
+    draft.seo.canonicalUrl.trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "") ||
+    (typeof window !== "undefined" ? window.location.host : "drmoussa.com");
+
+  return (
+    <div className="mt-5 grid gap-5">
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-extrabold">
+              <Globe className="size-5 text-umber" aria-hidden />
+              {tx("اسم الموقع والهوية النصية", "Site Name & Brand Text")}
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "يظهر في القائمة الجانبية، الشريط العلوي، التذييل، وفي بطاقات التواصل الاجتماعي.",
+                "Shown across the sidebar, header, footer, and social share metadata.",
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="pill pill-quiet !min-h-9 !px-3 !text-xs"
+            onClick={() => patchBrand(seedBrand)}
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+            {tx("استعادة الهوية الأصلية", "Reset identity")}
+          </button>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("اسم الموقع — عربي", "Site Name — Arabic")}
+            <input
+              className="field"
+              value={brand.siteName.ar}
+              onChange={(event) => patchBrand({ siteName: { ...brand.siteName, ar: event.target.value } })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("اسم الموقع — إنجليزي", "Site Name — English")}
+            <input
+              className="field"
+              value={brand.siteName.en}
+              onChange={(event) => patchBrand({ siteName: { ...brand.siteName, en: event.target.value } })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الشارة العلوية — عربي", "Top Badge — Arabic")}
+            <input
+              className="field"
+              value={brand.siteBadge.ar}
+              onChange={(event) => patchBrand({ siteBadge: { ...brand.siteBadge, ar: event.target.value } })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الشارة العلوية — إنجليزي", "Top Badge — English")}
+            <input
+              className="field"
+              value={brand.siteBadge.en}
+              onChange={(event) => patchBrand({ siteBadge: { ...brand.siteBadge, en: event.target.value } })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الوصف المختصر أسفل الاسم — عربي", "Tagline — Arabic")}
+            <input
+              className="field"
+              value={brand.siteTagline.ar}
+              onChange={(event) => patchBrand({ siteTagline: { ...brand.siteTagline, ar: event.target.value } })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("الوصف المختصر أسفل الاسم — إنجليزي", "Tagline — English")}
+            <input
+              className="field"
+              value={brand.siteTagline.en}
+              onChange={(event) => patchBrand({ siteTagline: { ...brand.siteTagline, en: event.target.value } })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("عنوان الشريط العلوي — عربي", "Top Bar Title — Arabic")}
+            <input
+              className="field"
+              value={brand.headerLabel.ar}
+              onChange={(event) => patchBrand({ headerLabel: { ...brand.headerLabel, ar: event.target.value } })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("عنوان الشريط العلوي — إنجليزي", "Top Bar Title — English")}
+            <input
+              className="field"
+              value={brand.headerLabel.en}
+              onChange={(event) => patchBrand({ headerLabel: { ...brand.headerLabel, en: event.target.value } })}
+            />
+          </label>
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("النص التعريفي في التذييل — عربي", "Footer Note — Arabic")}
+            <textarea
+              className="field min-h-20"
+              value={brand.footerNote.ar}
+              onChange={(event) => patchBrand({ footerNote: { ...brand.footerNote, ar: event.target.value } })}
+            />
+          </label>
+          <label className="grid gap-1 text-sm font-bold">
+            {tx("النص التعريفي في التذييل — إنجليزي", "Footer Note — English")}
+            <textarea
+              className="field min-h-20"
+              value={brand.footerNote.en}
+              onChange={(event) => patchBrand({ footerNote: { ...brand.footerNote, en: event.target.value } })}
+            />
+          </label>
+        </div>
+
+        <div className="rounded-2xl border border-line bg-canvas/60 p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <p className="text-sm font-extrabold">{tx("شعار اختياري بجانب اسم الموقع", "Optional Header Brand Logo")}</p>
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-bold">
+              <input
+                type="checkbox"
+                checked={Boolean(brand.showLogoInHeader)}
+                onChange={(event) => patchBrand({ showLogoInHeader: event.target.checked })}
+              />
+              {tx("إظهار الشعار في القائمة", "Show logo in header")}
+            </label>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-3">
+            {brand.logoUrl ? (
+              <img
+                src={brand.logoUrl}
+                alt={brand.siteName[lang]}
+                className="size-12 rounded-full border border-line object-cover"
+              />
+            ) : (
+              <div className="flex size-12 items-center justify-center rounded-full border border-dashed border-line text-xs text-muted">
+                Logo
+              </div>
+            )}
+            <label className="pill pill-quiet !min-h-9 !cursor-pointer !px-3 !text-xs">
+              <Upload className="size-3.5" aria-hidden />
+              {tx("رفع شعار", "Upload logo")}
+              <input
+                type="file"
+                accept="image/*"
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  if (!file) return;
+                  void resizeImageFile(file, 256)
+                    .then((logoUrl) => patchBrand({ logoUrl, showLogoInHeader: true }))
+                    .catch(() => undefined);
+                }}
+              />
+            </label>
+            <input
+              dir="ltr"
+              className="field !w-64 !py-2 !text-sm text-start"
+              placeholder="/assets/aistudio/icon_76793ea4.jpg"
+              value={brand.logoUrl?.startsWith("data:") ? "" : brand.logoUrl ?? ""}
+              onChange={(event) => patchBrand({ logoUrl: event.target.value })}
+            />
+            {brand.logoUrl && (
+              <button
+                type="button"
+                className="pill pill-quiet !min-h-9 !px-3 !text-xs"
+                onClick={() => patchBrand({ logoUrl: "", showLogoInHeader: false })}
+              >
+                {tx("إزالة", "Clear")}
+              </button>
+            )}
+          </div>
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-extrabold">
+              <Share2 className="size-5 text-umber" aria-hidden />
+              {tx("«الصورة المعبرة» عند مشاركة الرابط (Open Graph)", "Social Share Preview Image (Open Graph)")}
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "هذه هي الصورة والعنوان اللذان تقوم منصات التواصل (فيسبوك، واتساب، إكس، تيليجرام، لينكدإن) بعمل Fetch لهما عند وضع رابط الموقع. الأبعاد المثالية 1200×630.",
+                "Fetched automatically by Facebook, WhatsApp, X, Telegram & LinkedIn when anyone shares the site link (ideal 1200×630).",
+              )}
+            </p>
+          </div>
+        </div>
+
+        <div className="grid gap-5 lg:grid-cols-[1.15fr_0.85fr]">
+          <div className="grid gap-3">
+            <div className="grid gap-3 rounded-3xl border border-line bg-canvas/70 p-4">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-sm font-bold">{tx("الصورة المعبرة للمشاركة (og:image)", "Social Share Image (og:image)")}</p>
+                <label className="pill pill-primary !min-h-9 !cursor-pointer !px-3 !text-xs">
+                  <Upload className="size-3.5" aria-hidden />
+                  {tx("رفع صورة عالية الدقة", "Upload OG Image")}
+                  <input
+                    type="file"
+                    accept="image/*"
+                    className="sr-only"
+                    onChange={(event) => {
+                      const file = event.target.files?.[0];
+                      if (!file) return;
+                      void resizeImageFile(file, 1200)
+                        .then((ogImage) => patchBrand({ ogImage }))
+                        .catch(() => undefined);
+                    }}
+                  />
+                </label>
+              </div>
+              {brand.ogImage && (
+                <div className="overflow-hidden rounded-2xl border border-line bg-paper aspect-[1200/630]">
+                  <img
+                    src={brand.ogImage}
+                    alt={brand.ogImageAlt[lang]}
+                    className="h-full w-full object-cover"
+                  />
+                </div>
+              )}
+              <label className="grid gap-1 text-xs font-bold text-muted">
+                {tx("رابط الصورة المعبرة (أو اختر من صور الموقع بالأسفل)", "OG Image URL (or quick-pick below)")}
+                <input
+                  dir="ltr"
+                  className="field !py-2 !text-sm text-start"
+                  placeholder="/og.jpg"
+                  value={brand.ogImage.startsWith("data:") ? "" : brand.ogImage}
+                  onChange={(event) => patchBrand({ ogImage: event.target.value })}
+                />
+              </label>
+              <div className="flex flex-wrap gap-1.5">
+                {[
+                  { path: "/og.jpg", label: tx("البطاقة الافتراضية", "Default OG") },
+                  { path: "/portraits/portrait.jpg", label: tx("البورتريه الرئيسي", "Portrait") },
+                  { path: "/portraits/office.jpg", label: tx("في المكتب", "Study") },
+                  { path: "/portraits/conference.jpg", label: tx("المؤتمرات", "Conference") },
+                ].map((opt) => (
+                  <button
+                    key={opt.path}
+                    type="button"
+                    className={
+                      brand.ogImage === opt.path
+                        ? "pill pill-sage !min-h-8 !px-3 !text-xs"
+                        : "pill pill-quiet !min-h-8 !px-3 !text-xs"
+                    }
+                    onClick={() => patchBrand({ ogImage: opt.path })}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="grid gap-1 text-sm font-bold">
+                {tx("عنوان بطاقة المشاركة — عربي", "Share Title — AR")}
+                <input
+                  className="field"
+                  value={brand.ogTitle.ar}
+                  onChange={(event) => patchBrand({ ogTitle: { ...brand.ogTitle, ar: event.target.value } })}
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-bold">
+                {tx("عنوان بطاقة المشاركة — إنجليزي", "Share Title — EN")}
+                <input
+                  className="field"
+                  value={brand.ogTitle.en}
+                  onChange={(event) => patchBrand({ ogTitle: { ...brand.ogTitle, en: event.target.value } })}
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-bold">
+                {tx("وصف بطاقة المشاركة — عربي", "Share Description — AR")}
+                <textarea
+                  className="field min-h-20"
+                  value={brand.ogDescription.ar}
+                  onChange={(event) =>
+                    patchBrand({ ogDescription: { ...brand.ogDescription, ar: event.target.value } })
+                  }
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-bold">
+                {tx("وصف بطاقة المشاركة — إنجليزي", "Share Description — EN")}
+                <textarea
+                  className="field min-h-20"
+                  value={brand.ogDescription.en}
+                  onChange={(event) =>
+                    patchBrand({ ogDescription: { ...brand.ogDescription, en: event.target.value } })
+                  }
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-bold">
+                {tx("النص البديل للصورة المعبرة — عربي", "OG Image Alt — AR")}
+                <input
+                  className="field"
+                  value={brand.ogImageAlt.ar}
+                  onChange={(event) =>
+                    patchBrand({ ogImageAlt: { ...brand.ogImageAlt, ar: event.target.value } })
+                  }
+                />
+              </label>
+              <label className="grid gap-1 text-sm font-bold">
+                {tx("نمط بطاقة منصة إكس (X / Twitter Card)", "Twitter / X Card Format")}
+                <select
+                  className="field"
+                  value={brand.twitterCard}
+                  onChange={(event) =>
+                    patchBrand({ twitterCard: event.target.value as BrandIdentity["twitterCard"] })
+                  }
+                >
+                  <option value="summary_large_image">{tx("بطاقة بصورة كبيرة (summary_large_image)", "Large Image Card")}</option>
+                  <option value="summary">{tx("بطاقة مصغّرة (summary)", "Compact Summary Card")}</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div className="grid content-start gap-2 rounded-3xl border border-line bg-canvas/60 p-4">
+            <p className="text-xs font-extrabold text-umber">
+              {tx("معاينة شكل الرابط عند مشاركته في فيسبوك / واتساب / إكس", "Live Social Link Preview")}
+            </p>
+            <div className="overflow-hidden rounded-2xl border border-line bg-white text-ink shadow-sm">
+              <div className="aspect-[1200/630] bg-canvas">
+                {brand.ogImage ? (
+                  <img
+                    src={brand.ogImage}
+                    alt={brand.ogImageAlt[lang]}
+                    className="h-full w-full object-cover"
+                  />
+                ) : null}
+              </div>
+              <div className="border-t border-line bg-[#f7f7f7] p-3.5">
+                <p className="text-[11px] font-bold uppercase tracking-wide text-[#606770]" dir="ltr">
+                  {shareHost}
+                </p>
+                <p className="mt-1 line-clamp-2 text-sm font-extrabold text-[#1c1e21]">
+                  {brand.ogTitle[lang] || draft.seo.metaTitle[lang]}
+                </p>
+                <p className="mt-1 line-clamp-2 text-xs text-[#606770]">
+                  {brand.ogDescription[lang] || draft.seo.metaDescription[lang]}
+                </p>
+              </div>
+            </div>
+            <p className="text-[11px] leading-relaxed text-muted">
+              {tx(
+                "بعد الضغط على «حفظ ونشر للزوّار»، تقوم المنصات بعمل Fetch مباشر للصورة المعبرة عبر مسار السيرفر القياسي.",
+                "After saving & publishing, social platforms fetch this exact image directly from SSR metadata.",
+              )}
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-xl font-extrabold">{tx("أيقونة الموقع (Favicon & App Icon)", "Site Icon (Favicon & Apple Touch Icon)")}</h2>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "تظهر في تبويب المتصفح، المفضلة، شاشات الهواتف، وبجوار اسم الموقع في نتائج بحث جوجل.",
+                "Displayed in browser tabs, bookmarks, home screen shortcuts, and Google search results.",
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="pill pill-quiet !min-h-9 !px-3 !text-xs"
+            onClick={() =>
+              patchBrand({
+                favicon: "/assets/aistudio/icon_76793ea4.jpg",
+                appleTouchIcon: "/assets/aistudio/icon_76793ea4.jpg",
+              })
+            }
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+            {tx("استعادة الأيقونة الافتراضية", "Restore default icon")}
+          </button>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-2">
+          <div className="grid gap-3 rounded-2xl border border-line bg-canvas/60 p-4">
+            <div className="flex items-center gap-3">
+              <img
+                src={brand.favicon || "/assets/aistudio/icon_76793ea4.jpg"}
+                alt="Favicon preview"
+                className="size-14 rounded-2xl border border-line object-cover shadow-sm"
+              />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-extrabold">{tx("أيقونة تبويب المتصفح", "Browser Tab Icon")}</p>
+                <div className="mt-1 inline-flex max-w-full items-center gap-2 rounded-t-xl border border-line bg-white px-3 py-1 text-xs text-ink">
+                  <img
+                    src={brand.favicon || "/assets/aistudio/icon_76793ea4.jpg"}
+                    alt=""
+                    className="size-3.5 rounded-sm object-cover"
+                  />
+                  <span className="truncate font-bold">{brand.siteName[lang]}</span>
+                </div>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <label className="pill pill-quiet !min-h-9 !cursor-pointer !px-3 !text-xs">
+                <Upload className="size-3.5" aria-hidden />
+                {tx("رفع أيقونة جديدة", "Upload favicon")}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    void resizeImageFile(file, 256)
+                      .then((favicon) => patchBrand({ favicon, appleTouchIcon: favicon }))
+                      .catch(() => undefined);
+                  }}
+                />
+              </label>
+              <input
+                dir="ltr"
+                className="field !py-2 !text-sm text-start"
+                placeholder="/assets/aistudio/icon_76793ea4.jpg"
+                value={brand.favicon.startsWith("data:") ? "" : brand.favicon}
+                onChange={(event) => patchBrand({ favicon: event.target.value })}
+              />
+            </div>
+          </div>
+
+          <div className="grid gap-3 rounded-2xl border border-line bg-canvas/60 p-4">
+            <div className="flex items-center gap-3">
+              <img
+                src={brand.appleTouchIcon || brand.favicon || "/assets/aistudio/icon_76793ea4.jpg"}
+                alt="Apple Touch Icon"
+                className="size-14 rounded-[1rem] border border-line object-cover shadow-sm"
+              />
+              <div>
+                <p className="text-sm font-extrabold">{tx("أيقونة الهاتف (Apple Touch / PWA)", "Mobile Shortcut Icon")}</p>
+                <p className="text-xs text-muted">{tx("تُستخدم عند إضافة الموقع للشاشة الرئيسية", "Used when saved to phone home screen")}</p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <label className="pill pill-quiet !min-h-9 !cursor-pointer !px-3 !text-xs">
+                <Upload className="size-3.5" aria-hidden />
+                {tx("رفع أيقونة الهاتف", "Upload mobile icon")}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="sr-only"
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+                    if (!file) return;
+                    void resizeImageFile(file, 512)
+                      .then((appleTouchIcon) => patchBrand({ appleTouchIcon }))
+                      .catch(() => undefined);
+                  }}
+                />
+              </label>
+              <input
+                dir="ltr"
+                className="field !py-2 !text-sm text-start"
+                placeholder="/assets/aistudio/icon_76793ea4.jpg"
+                value={brand.appleTouchIcon.startsWith("data:") ? "" : brand.appleTouchIcon}
+                onChange={(event) => patchBrand({ appleTouchIcon: event.target.value })}
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="card grid gap-4 p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="flex items-center gap-2 text-xl font-extrabold">
+              <Palette className="size-5 text-umber" aria-hidden />
+              {tx("السمات اللونية ونمط التصميم", "Color Themes & Surface Style")}
+            </h2>
+            <p className="mt-1 text-xs text-muted">
+              {tx(
+                "اختر لوحة ألوان جاهزة بضغطة واحدة أو خصّص كل لون بدقة. تنطبق الألوان فوراً على كامل صفحات الموقع.",
+                "Pick a curated palette in one click or fine-tune each CSS token across all pages.",
+              )}
+            </p>
+          </div>
+          <button
+            type="button"
+            className="pill pill-quiet !min-h-9 !px-3 !text-xs"
+            onClick={() => patchBrand({ colors: DEFAULT_THEME_COLORS, themeColor: DEFAULT_THEME_COLORS.primary, cardRadius: "rounded" })}
+          >
+            <RotateCcw className="size-3.5" aria-hidden />
+            {tx("استعادة الألوان الافتراضية", "Reset default colors")}
+          </button>
+        </div>
+
+        <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          {THEME_PRESETS.map((preset) => {
+            const active =
+              preset.colors.primary.toLowerCase() === brand.colors.primary.toLowerCase() &&
+              preset.colors.canvas.toLowerCase() === brand.colors.canvas.toLowerCase();
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                onClick={() =>
+                  patchBrand({
+                    colors: preset.colors,
+                    themeColor: preset.colors.primary,
+                  })
+                }
+                className={`grid gap-2 rounded-2xl border p-3 text-start transition ${
+                  active ? "border-umber bg-umber/5 ring-2 ring-umber/30" : "border-line bg-paper hover:border-umber/40"
+                }`}
+              >
+                <div className="flex gap-1.5">
+                  <span className="size-5 rounded-full border border-black/10" style={{ backgroundColor: preset.colors.primary }} />
+                  <span className="size-5 rounded-full border border-black/10" style={{ backgroundColor: preset.colors.secondary }} />
+                  <span className="size-5 rounded-full border border-black/10" style={{ backgroundColor: preset.colors.canvas }} />
+                  <span className="size-5 rounded-full border border-black/10" style={{ backgroundColor: preset.colors.paper }} />
+                </div>
+                <p className="text-xs font-extrabold">{preset.title[lang]}</p>
+              </button>
+            );
+          })}
+        </div>
+
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          {colorFields.map((item) => (
+            <label key={item.key} className="grid gap-1.5 rounded-2xl border border-line bg-canvas/60 p-3 text-xs font-bold">
+              <span>{tx(item.ar, item.en)}</span>
+              <div className="flex items-center gap-2">
+                <input
+                  type="color"
+                  value={brand.colors[item.key]}
+                  onChange={(event) => patchColors({ [item.key]: event.target.value })}
+                  className="h-9 w-11 cursor-pointer rounded-xl border border-line bg-transparent p-0.5"
+                />
+                <input
+                  dir="ltr"
+                  className="field !py-1.5 !text-xs text-start font-mono"
+                  value={brand.colors[item.key]}
+                  onChange={(event) => patchColors({ [item.key]: event.target.value })}
+                />
+              </div>
+            </label>
+          ))}
+
+          <label className="grid gap-1.5 rounded-2xl border border-line bg-canvas/60 p-3 text-xs font-bold">
+            <span>{tx("لون شريط المتصفح (theme-color)", "Browser Theme Color")}</span>
+            <div className="flex items-center gap-2">
+              <input
+                type="color"
+                value={brand.themeColor || brand.colors.primary}
+                onChange={(event) => patchBrand({ themeColor: event.target.value })}
+                className="h-9 w-11 cursor-pointer rounded-xl border border-line bg-transparent p-0.5"
+              />
+              <input
+                dir="ltr"
+                className="field !py-1.5 !text-xs text-start font-mono"
+                value={brand.themeColor || brand.colors.primary}
+                onChange={(event) => patchBrand({ themeColor: event.target.value })}
+              />
+            </div>
+          </label>
+        </div>
+
+        <div className="grid gap-4 md:grid-cols-[1fr_1.4fr]">
+          <div className="grid content-start gap-2 rounded-2xl border border-line bg-canvas/60 p-4">
+            <p className="text-sm font-extrabold">{tx("انحناء البطاقات والحواف", "Card Corner Style")}</p>
+            {(
+              [
+                { id: "rounded", ar: "ناعم مستدير (الافتراضي)", en: "Soft Rounded (Default)" },
+                { id: "classic", ar: "كلاسيكي متوازن", en: "Classic Balanced" },
+                { id: "sharp", ar: "رسمي حاد الحواف", en: "Editorial Crisp" },
+              ] as const
+            ).map((opt) => (
+              <label key={opt.id} className="flex cursor-pointer items-center gap-2 text-xs font-bold">
+                <input
+                  type="radio"
+                  name="card-radius"
+                  checked={brand.cardRadius === opt.id}
+                  onChange={() => patchBrand({ cardRadius: opt.id })}
+                />
+                {tx(opt.ar, opt.en)}
+              </label>
+            ))}
+          </div>
+
+          <div
+            className="grid gap-3 border p-5 transition"
+            style={{
+              backgroundColor: brand.colors.canvas,
+              borderColor: brand.colors.line,
+              color: brand.colors.ink,
+              borderRadius:
+                brand.cardRadius === "sharp" ? "0.5rem" : brand.cardRadius === "classic" ? "1.1rem" : "1.75rem",
+            }}
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span
+                className="rounded-full border px-3 py-0.5 text-xs font-bold"
+                style={{
+                  backgroundColor: brand.colors.paper,
+                  borderColor: brand.colors.line,
+                  color: brand.colors.primary,
+                }}
+              >
+                {brand.siteBadge[lang]}
+              </span>
+              <span className="text-xs font-bold" style={{ color: brand.colors.muted }}>
+                {tx("معاينة فورية للسمة", "Live Theme Preview")}
+              </span>
+            </div>
+            <div
+              className="border p-4"
+              style={{
+                backgroundColor: brand.colors.paper,
+                borderColor: brand.colors.line,
+                borderRadius:
+                  brand.cardRadius === "sharp" ? "0.4rem" : brand.cardRadius === "classic" ? "0.85rem" : "1.25rem",
+              }}
+            >
+              <p className="text-lg font-extrabold">{brand.siteName[lang]}</p>
+              <p className="mt-1 text-xs" style={{ color: brand.colors.muted }}>
+                {brand.siteTagline[lang]}
+              </p>
+              <div className="mt-3 flex flex-wrap gap-2">
+                <span
+                  className="rounded-full px-4 py-1.5 text-xs font-bold"
+                  style={{ backgroundColor: brand.colors.primary, color: brand.colors.paper }}
+                >
+                  {tx("زر رئيسي", "Primary CTA")}
+                </span>
+                <span
+                  className="rounded-full px-4 py-1.5 text-xs font-bold"
+                  style={{ backgroundColor: brand.colors.secondary, color: brand.colors.paper }}
+                >
+                  {tx("زر ثانوي", "Secondary CTA")}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+

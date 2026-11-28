@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import {
   applyOverride,
   awards,
@@ -10,6 +10,7 @@ import {
   seedAboutTitle,
   seedArticles,
   seedAskSection,
+  seedBrand,
   seedCenterSection,
   seedConsultationEmail,
   seedGatherings,
@@ -18,10 +19,12 @@ import {
   seedHomeStats,
   seedIntro,
   seedOfficeSection,
+  seedSeo,
   seedServices,
   seedWorks,
   socials,
   type ArchiveBase,
+  type BrandIdentity,
   type SiteOverride,
 } from "@/data/archive";
 import { loadPublished } from "@/server/publish";
@@ -66,7 +69,30 @@ const base: ArchiveView = {
   services: seedServices,
   askSection: seedAskSection,
   archiveFacts: factSheet(seedWorks),
+  seo: seedSeo,
+  brand: seedBrand,
 };
+
+export function brandCssVars(brand: BrandIdentity): Record<string, string> {
+  const c = brand.colors;
+  const radius =
+    brand.cardRadius === "sharp" ? "0.5rem" : brand.cardRadius === "classic" ? "1.1rem" : "1.75rem";
+  return {
+    "--color-umber": c.primary,
+    "--color-sage": c.secondary,
+    "--color-canvas": c.canvas,
+    "--color-paper": c.paper,
+    "--color-foam": c.paper,
+    "--color-ink": c.ink,
+    "--color-muted": c.muted,
+    "--color-line": c.line,
+    "--radius-card": radius,
+  };
+}
+
+export function brandCssStyle(brand: BrandIdentity): CSSProperties {
+  return brandCssVars(brand) as CSSProperties;
+}
 
 function readLocal(): SiteOverride | null {
   try {
@@ -106,6 +132,34 @@ export function CmsProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const archive = useMemo(() => applyOverride(base, draft), [draft]);
+
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const vars = brandCssVars(archive.brand);
+    const rootStyle = document.documentElement.style;
+    for (const [k, v] of Object.entries(vars)) {
+      rootStyle.setProperty(k, v);
+    }
+
+    const themeColor = archive.brand.themeColor?.trim() || archive.brand.colors.primary;
+    const themeMeta = document.querySelector('meta[name="theme-color"]');
+    if (themeMeta && themeColor) {
+      themeMeta.setAttribute("content", themeColor);
+    }
+
+    if (archive.brand.favicon) {
+      const iconLinks = document.querySelectorAll('link[rel="icon"]');
+      iconLinks.forEach((link) => {
+        link.setAttribute("href", archive.brand.favicon);
+      });
+    }
+    if (archive.brand.appleTouchIcon || archive.brand.favicon) {
+      const appleLink = document.querySelector('link[rel="apple-touch-icon"]');
+      if (appleLink) {
+        appleLink.setAttribute("href", archive.brand.appleTouchIcon || archive.brand.favicon);
+      }
+    }
+  }, [archive.brand]);
 
   const value = useMemo<CmsValue>(
     () => ({
@@ -160,5 +214,7 @@ export function snapshotFrom(view: ArchiveView): SiteOverride {
     services: view.services,
     askSection: view.askSection,
     archiveFacts: view.archiveFacts,
+    seo: view.seo,
+    brand: view.brand,
   };
 }

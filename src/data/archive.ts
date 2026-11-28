@@ -116,6 +116,54 @@ export type AskSectionConfig = {
   prompts: { ar: string[]; en: string[] };
 };
 
+export type SeoConfig = {
+  metaTitle: Bi;
+  titleTemplate: Bi;
+  metaDescription: Bi;
+  keywords: { ar: string[]; en: string[] };
+  robots: "index, follow" | "index, nofollow" | "noindex, follow" | "noindex, nofollow";
+  canonicalUrl: string;
+  googleSiteVerification: string;
+  schema: {
+    enabled: boolean;
+    personName: Bi;
+    jobTitle: Bi;
+    locality: Bi;
+    country: Bi;
+    knowsAbout: { ar: string[]; en: string[] };
+  };
+};
+
+export type ThemeColors = {
+  primary: string;
+  secondary: string;
+  canvas: string;
+  paper: string;
+  ink: string;
+  muted: string;
+  line: string;
+};
+
+export type BrandIdentity = {
+  siteName: Bi;
+  siteBadge: Bi;
+  siteTagline: Bi;
+  headerLabel: Bi;
+  footerNote: Bi;
+  ogImage: string;
+  ogImageAlt: Bi;
+  ogTitle: Bi;
+  ogDescription: Bi;
+  twitterCard: "summary_large_image" | "summary";
+  favicon: string;
+  appleTouchIcon: string;
+  logoUrl?: string;
+  showLogoInHeader?: boolean;
+  colors: ThemeColors;
+  themeColor?: string;
+  cardRadius: "rounded" | "classic" | "sharp";
+};
+
 export type SiteOverride = {
   intro?: Bi;
   portrait?: string;
@@ -142,6 +190,8 @@ export type SiteOverride = {
   services?: Service[];
   askSection?: AskSectionConfig;
   archiveFacts?: string;
+  seo?: Partial<SeoConfig>;
+  brand?: Partial<BrandIdentity>;
 };
 
 export const categories: { id: WorkCategory; title: Bi }[] = [
@@ -1078,6 +1128,201 @@ export function categoryTitle(id: WorkCategory, lang: Lang) {
   return row ? row.title[lang] : id;
 }
 
+export const seedSeo: SeoConfig = {
+  metaTitle: b(
+    "الدكتور موسى نجيب موسى | قاص وروائي وباحث في الخدمة الاجتماعية",
+    "Dr. Moussa Naguib Moussa | Novelist, Storyteller & Social Work Scholar",
+  ),
+  titleTemplate: b("{page} — {site}", "{page} — {site}"),
+  metaDescription: b(
+    "الموقع والأرشيف الرسمي للدكتور موسى نجيب موسى: السيرة الذاتية، المؤلفات والكتب، المقالات، المؤتمرات، وحجز الاستشارات الأسرية والتأهيلية.",
+    "Official archive of Dr. Moussa Naguib Moussa: biography, books and literary works, essays, conferences, and family & rehabilitation consultations.",
+  ),
+  keywords: {
+    ar: [
+      "موسى نجيب موسى",
+      "الدكتور موسى نجيب موسى",
+      "موسى نجيب موسى معوض",
+      "قاص وروائي مصري",
+      "مؤلفات دكتور موسى نجيب",
+      "استشارات أسرية وتأهيلية",
+      "أدب الطفل العربي",
+      "تأهيل أسر السجناء",
+      "نادي أدب مطاي",
+      "اتحاد الكتاب العرب",
+    ],
+    en: [
+      "Moussa Naguib Moussa",
+      "Dr. Moussa Naguib Moussa",
+      "Egyptian novelist",
+      "Arabic short stories",
+      "family consultation",
+      "social work rehabilitation",
+      "children literature",
+      "Arab Writers Union",
+    ],
+  },
+  robots: "index, follow",
+  canonicalUrl: "",
+  googleSiteVerification: "",
+  schema: {
+    enabled: true,
+    personName: b("الدكتور موسى نجيب موسى", "Dr. Moussa Naguib Moussa"),
+    jobTitle: b(
+      "قاص وروائي وباحث في الخدمة الاجتماعية ومستشار أسري وتأهيلي",
+      "Storyteller, Novelist, Social Work Researcher & Family Consultant",
+    ),
+    locality: b("مطاي، المنيا", "Matay, Minya"),
+    country: b("مصر", "Egypt"),
+    knowsAbout: {
+      ar: [
+        "القصة القصيرة",
+        "الرواية العربية",
+        "أدب الطفل",
+        "المسرح",
+        "الخدمة الاجتماعية",
+        "الاستشارات الأسرية",
+        "رعاية الموهوبين",
+        "التأهيل الاجتماعي",
+      ],
+      en: [
+        "Short Fiction",
+        "Arabic Novel",
+        "Children's Literature",
+        "Theatre",
+        "Social Work",
+        "Family Counseling",
+        "Gifted Children",
+        "Social Rehabilitation",
+      ],
+    },
+  },
+};
+
+export const DEFAULT_THEME_COLORS: ThemeColors = {
+  primary: "#6e3b2e",
+  secondary: "#3f6a60",
+  canvas: "#f3eee6",
+  paper: "#faf6f0",
+  ink: "#2c2824",
+  muted: "#6f675e",
+  line: "#e3d9cc",
+};
+
+export const THEME_PRESETS: { id: string; title: Bi; colors: ThemeColors }[] = [
+  {
+    id: "umber-paper",
+    title: b("ورق دافئ وعنبر (الافتراضي)", "Warm Paper & Umber (Default)"),
+    colors: DEFAULT_THEME_COLORS,
+  },
+  {
+    id: "atlantic-ink",
+    title: b("كحلي أطلسي ونحاسي", "Atlantic Navy & Copper"),
+    colors: {
+      primary: "#1e3a5f",
+      secondary: "#9a5b25",
+      canvas: "#f2f4f7",
+      paper: "#ffffff",
+      ink: "#1a222d",
+      muted: "#5b6574",
+      line: "#dce2ea",
+    },
+  },
+  {
+    id: "emerald-archive",
+    title: b("زمردي تراثي وخشب الجوز", "Heritage Emerald & Walnut"),
+    colors: {
+      primary: "#1b4d3e",
+      secondary: "#7a442e",
+      canvas: "#f1f4f0",
+      paper: "#fbfcfa",
+      ink: "#1f2924",
+      muted: "#5f6c64",
+      line: "#d7e0d8",
+    },
+  },
+  {
+    id: "burgundy-ivory",
+    title: b("عنابي ملكي وعاجي", "Royal Burgundy & Ivory"),
+    colors: {
+      primary: "#6b1d2f",
+      secondary: "#2b5b6c",
+      canvas: "#f7f1ee",
+      paper: "#fffdfb",
+      ink: "#291e21",
+      muted: "#705f64",
+      line: "#e7d8d3",
+    },
+  },
+  {
+    id: "nocturne-gold",
+    title: b("داكن ليلي وذهبي عتيق", "Nocturne & Antique Gold"),
+    colors: {
+      primary: "#c2845b",
+      secondary: "#5da392",
+      canvas: "#161412",
+      paper: "#211d1a",
+      ink: "#f3ece2",
+      muted: "#b0a496",
+      line: "#38312b",
+    },
+  },
+];
+
+export const seedBrand: BrandIdentity = {
+  siteName: b("موسى نجيب موسى", "Moussa Naguib Moussa"),
+  siteBadge: b("أرشيف أدبي", "A literary archive"),
+  siteTagline: b("قاص · روائي · خدمة اجتماعية", "Fiction · social work"),
+  headerLabel: b("موقع الدكتور موسى نجيب موسى", "Dr. Moussa Naguib Moussa"),
+  footerNote: b(
+    "أرشيف تعريفي مبني على السير المنشورة. ليس ناطقاً رسمياً إلا حين ينشر المشرف من الاستوديو.",
+    "An introductory archive drawn from published biographies. It speaks for the studio only after a supervisor publishes.",
+  ),
+  ogImage: "/og.jpg",
+  ogImageAlt: b("الموقع الرسمي للدكتور موسى نجيب موسى", "Official Website of Dr. Moussa Naguib Moussa"),
+  ogTitle: b(
+    "موسى نجيب موسى — قاص وروائي وباحث في الخدمة الاجتماعية",
+    "Moussa Naguib Moussa — Writer & Social Work Scholar",
+  ),
+  ogDescription: b(
+    "الأرشيف الرسمي للمؤلفات والروايات والمقالات والمؤتمرات وحجز الاستشارات الأسرية والتأهيلية.",
+    "Official archive of works, essays, conferences, and family rehabilitation consultations.",
+  ),
+  twitterCard: "summary_large_image",
+  favicon: "/assets/aistudio/icon_76793ea4.jpg",
+  appleTouchIcon: "/assets/aistudio/icon_76793ea4.jpg",
+  logoUrl: "",
+  showLogoInHeader: false,
+  colors: DEFAULT_THEME_COLORS,
+  themeColor: "#6e3b2e",
+  cardRadius: "rounded",
+};
+
+export const GOOGLE_KEYWORD_SUGGESTIONS: { ar: string[]; en: string[] } = {
+  ar: [
+    "الدكتور موسى نجيب موسى",
+    "مؤلفات دكتور موسى نجيب",
+    "مركز الاستشارات الأسرية والتأهيلية",
+    "علاج اضطرابات الأطفال السلوكية",
+    "توجيه الأسر ورعاية الموهوبين",
+    "أدب مصري معاصر",
+    "قصص أطفال هادفة",
+    "دراسات الخدمة الاجتماعية",
+    "حجز استشارة أسرية أونلاين",
+    "تأهيل أسر المفرج عنهم",
+  ],
+  en: [
+    "Dr. Moussa Naguib Moussa",
+    "Arabic literary archive",
+    "Egyptian short story writer",
+    "Family counseling Egypt",
+    "Child behavioral guidance",
+    "Gifted children parenting",
+    "Social rehabilitation research",
+    "Arabic children books",
+  ],
+};
+
 export type ArchiveBase = {
   intro: Bi;
   portrait: string;
@@ -1104,6 +1349,8 @@ export type ArchiveBase = {
   services: Service[];
   askSection: AskSectionConfig;
   archiveFacts: string;
+  seo: SeoConfig;
+  brand: BrandIdentity;
 };
 
 export function applyOverride(base: ArchiveBase, override: SiteOverride | null): ArchiveBase {
@@ -1145,6 +1392,39 @@ export function applyOverride(base: ArchiveBase, override: SiteOverride | null):
         }
       : base.askSection,
     archiveFacts: override.archiveFacts ?? base.archiveFacts,
+    seo: override.seo
+      ? {
+          ...base.seo,
+          ...override.seo,
+          keywords: override.seo.keywords
+            ? {
+                ar: override.seo.keywords.ar ?? base.seo.keywords.ar,
+                en: override.seo.keywords.en ?? base.seo.keywords.en,
+              }
+            : base.seo.keywords,
+          schema: override.seo.schema
+            ? {
+                ...base.seo.schema,
+                ...override.seo.schema,
+                knowsAbout: override.seo.schema.knowsAbout
+                  ? {
+                      ar: override.seo.schema.knowsAbout.ar ?? base.seo.schema.knowsAbout.ar,
+                      en: override.seo.schema.knowsAbout.en ?? base.seo.schema.knowsAbout.en,
+                    }
+                  : base.seo.schema.knowsAbout,
+              }
+            : base.seo.schema,
+        }
+      : base.seo,
+    brand: override.brand
+      ? {
+          ...base.brand,
+          ...override.brand,
+          colors: override.brand.colors
+            ? { ...base.brand.colors, ...override.brand.colors }
+            : base.brand.colors,
+        }
+      : base.brand,
   };
 }
 
