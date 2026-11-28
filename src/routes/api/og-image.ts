@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { normalizeShareImagePath } from "@/data/archive";
 import { mergeBrand, readPublishedServer } from "@/server/publish";
 
 function parseDataUrl(value: string): { mime: string; body: ArrayBuffer } | null {
@@ -13,7 +14,7 @@ function parseDataUrl(value: string): { mime: string; body: ArrayBuffer } | null
 async function serveOgImage(request: Request): Promise<Response> {
   const published = await readPublishedServer();
   const brand = mergeBrand(published?.brand);
-  const src = String(brand.ogImage || "/og.jpg").trim();
+  const src = normalizeShareImagePath(brand.ogImage);
 
   const parsed = parseDataUrl(src);
   if (parsed) {

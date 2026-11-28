@@ -224,12 +224,12 @@ function Editor() {
 
   return (
     <div className="mt-8">
-      <div className="hide-scroll flex gap-2 overflow-x-auto pb-1">
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6">
         {sections.map((item) => (
           <button
             key={item}
             type="button"
-            className={section === item ? "pill pill-primary shrink-0" : "pill pill-quiet shrink-0"}
+            className={`${section === item ? "pill pill-primary" : "pill pill-quiet"} w-full !px-3 text-center !text-xs sm:!text-sm`}
             onClick={() => {
               setSection(item);
               setIndex(0);
@@ -3682,14 +3682,15 @@ function IdentityTabEditor({
                 <input
                   dir="ltr"
                   className="field !py-2 !text-sm text-start"
-                  placeholder="/og.jpg"
+                  placeholder="/dr-mousa-share-card.jpg"
                   value={brand.ogImage.startsWith("data:") ? "" : brand.ogImage}
                   onChange={(event) => patchBrand({ ogImage: event.target.value })}
                 />
               </label>
               <div className="flex flex-wrap gap-1.5">
                 {[
-                  { path: "/og.jpg", label: tx("البطاقة الافتراضية", "Default OG") },
+                  { path: "/dr-mousa-share-card.jpg", label: tx("بطاقة المشاركة المعتمدة (1200×630)", "Official Share Card (1200×630)") },
+                  { path: "/assets/aistudio/_____________________7faa40db_2K_5bb63d33.png", label: tx("الصورة المرفقة الأصلية", "Attached Original") },
                   { path: "/portraits/portrait.jpg", label: tx("البورتريه الرئيسي", "Portrait") },
                   { path: "/portraits/office.jpg", label: tx("في المكتب", "Study") },
                   { path: "/portraits/conference.jpg", label: tx("المؤتمرات", "Conference") },
@@ -3769,6 +3770,17 @@ function IdentityTabEditor({
                   <option value="summary_large_image">{tx("بطاقة بصورة كبيرة (summary_large_image)", "Large Image Card")}</option>
                   <option value="summary">{tx("بطاقة مصغّرة (summary)", "Compact Summary Card")}</option>
                 </select>
+              </label>
+              <label className="grid gap-1 text-sm font-bold sm:col-span-2">
+                {tx("معرّف تطبيق فيسبوك (fb:app_id — اختياري)", "Facebook App ID (fb:app_id — Optional)")}
+                <input
+                  dir="ltr"
+                  inputMode="numeric"
+                  className="field text-start"
+                  placeholder={tx("اتركه فارغاً إذا لم يكن لديك معرّف تطبيق فيسبوك", "Leave empty if you do not have a Facebook App ID")}
+                  value={brand.fbAppId ?? ""}
+                  onChange={(event) => patchBrand({ fbAppId: event.target.value })}
+                />
               </label>
             </div>
           </div>

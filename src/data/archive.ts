@@ -155,6 +155,7 @@ export type BrandIdentity = {
   ogTitle: Bi;
   ogDescription: Bi;
   twitterCard: "summary_large_image" | "summary";
+  fbAppId?: string;
   favicon: string;
   appleTouchIcon: string;
   logoUrl?: string;
@@ -1269,6 +1270,16 @@ export const THEME_PRESETS: { id: string; title: Bi; colors: ThemeColors }[] = [
   },
 ];
 
+export const DEFAULT_SHARE_IMAGE = "/dr-mousa-share-card.jpg";
+
+export function normalizeShareImagePath(value?: string): string {
+  const trimmed = String(value ?? "").trim();
+  if (!trimmed || trimmed === "/og.jpg" || trimmed === "/og.png" || trimmed === "og.jpg" || trimmed === "og.png") {
+    return DEFAULT_SHARE_IMAGE;
+  }
+  return trimmed;
+}
+
 export const seedBrand: BrandIdentity = {
   siteName: b("موسى نجيب موسى", "Moussa Naguib Moussa"),
   siteBadge: b("أرشيف أدبي", "A literary archive"),
@@ -1278,7 +1289,7 @@ export const seedBrand: BrandIdentity = {
     "أرشيف تعريفي مبني على السير المنشورة. ليس ناطقاً رسمياً إلا حين ينشر المشرف من الاستوديو.",
     "An introductory archive drawn from published biographies. It speaks for the studio only after a supervisor publishes.",
   ),
-  ogImage: "/og.jpg",
+  ogImage: DEFAULT_SHARE_IMAGE,
   ogImageAlt: b("الموقع الرسمي للدكتور موسى نجيب موسى", "Official Website of Dr. Moussa Naguib Moussa"),
   ogTitle: b(
     "موسى نجيب موسى — قاص وروائي وباحث في الخدمة الاجتماعية",
@@ -1289,6 +1300,7 @@ export const seedBrand: BrandIdentity = {
     "Official archive of works, essays, conferences, and family rehabilitation consultations.",
   ),
   twitterCard: "summary_large_image",
+  fbAppId: "",
   favicon: "/assets/aistudio/icon_76793ea4.jpg",
   appleTouchIcon: "/assets/aistudio/icon_76793ea4.jpg",
   logoUrl: "",
@@ -1420,6 +1432,7 @@ export function applyOverride(base: ArchiveBase, override: SiteOverride | null):
       ? {
           ...base.brand,
           ...override.brand,
+          ogImage: normalizeShareImagePath(override.brand.ogImage ?? base.brand.ogImage),
           colors: override.brand.colors
             ? { ...base.brand.colors, ...override.brand.colors }
             : base.brand.colors,

@@ -1,5 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
+  DEFAULT_SHARE_IMAGE,
+  normalizeShareImagePath,
   seedBrand,
   seedSeo,
   seedWorks,
@@ -9,6 +11,8 @@ import {
   type SiteOverride,
 } from "@/data/archive";
 import { getSql } from "@/lib/db";
+
+export const DEFAULT_PRODUCTION_ORIGIN = "https://mosu-nagib.vercel.app";
 
 function asOverride(value: unknown): SiteOverride | null {
   if (!value || typeof value !== "object") return null;
@@ -64,48 +68,70 @@ export function mergeBrand(override?: Partial<BrandIdentity> | null): BrandIdent
   return {
     ...seedBrand,
     ...override,
+    ogImage: normalizeShareImagePath(override.ogImage ?? seedBrand.ogImage),
     colors: override.colors
       ? { ...seedBrand.colors, ...override.colors }
       : seedBrand.colors,
   };
 }
 
-function resolveOriginFromEnvOrRequest(
+function isLocalOrInternalHost(host: string): boolean {
+  const clean = host.split(",")[0].trim().split(":")[0].toLowerCase();
+  if (!clean || !clean.includes(".")) return true;
+  return (
+    clean === "localhost" ||
+    clean === "127.0.0.1" ||
+    clean === "0.0.0.0" ||
+    clean.startsWith("127.") ||
+    clean.startsWith("10.") ||
+    clean.startsWith("192.168.")
+  );
+}
+
+export function resolveOriginFromEnvOrRequest(
   canonicalUrl?: string,
   reqProto?: string,
   reqHost?: string,
 ): string {
   const custom = String(canonicalUrl ?? "").trim().replace(/\/+$/, "");
-  if (custom && /^https?:\/\//i.test(custom)) return custom;
+  if (custom && /^https?:\/\//i.test(custom)) {
+    return custom.replace(/^http:\/\//i, "https://");
+  }
 
-  const appUrl = String(process.env.APP_URL ?? "").trim().replace(/\/+$/, "");
-  if (appUrl && /^https?:\/\//i.test(appUrl)) return appUrl;
+  const cleanReqHost = String(reqHost ?? "").split(",")[0].trim().replace(/\/+$/, "");
+  if (cleanReqHost && !isLocalOrInternalHost(cleanReqHost)) {
+    const proto = reqProto === "http" && cleanReqHost.includes(":") ? "http" : "https";
+    return `${proto}://${cleanReqHost}`;
+  }
 
-  const publicHost = String(
-    process.env.VITE_PUBLIC_HOSTNAME ??
-      process.env.VERCEL_PROJECT_PRODUCTION_URL ??
-      process.env.VERCEL_URL ??
-      "",
+  const prodHost = String(
+    process.env.VERCEL_PROJECT_PRODUCTION_URL ?? process.env.VITE_PUBLIC_HOSTNAME ?? "",
   )
     .trim()
     .replace(/^https?:\/\//i, "")
     .replace(/\/+$/, "");
-  if (publicHost) return `https://${publicHost}`;
+  if (prodHost) return `https://${prodHost}`;
 
-  if (reqHost) {
-    const proto = reqProto === "http" ? "http" : "https";
-    return `${proto}://${reqHost}`;
-  }
-  return "";
+  const appUrl = String(process.env.APP_URL ?? "").trim().replace(/\/+$/, "");
+  if (appUrl && /^https?:\/\//i.test(appUrl)) return appUrl;
+
+  const vercelUrl = String(process.env.VERCEL_URL ?? "")
+    .trim()
+    .replace(/^https?:\/\//i, "")
+    .replace(/\/+$/, "");
+  if (vercelUrl) return `https://${vercelUrl}`;
+
+  return DEFAULT_PRODUCTION_ORIGIN;
 }
 
 function toPublicMediaUrl(value: string, origin: string, dataEndpointPath: string): string {
-  const trimmed = String(value ?? "").trim();
-  if (!trimmed) return "";
+  const trimmed = normalizeShareImagePath(value) || DEFAULT_SHARE_IMAGE;
   if (trimmed.startsWith("data:")) {
     return origin ? `${origin}${dataEndpointPath}` : dataEndpointPath;
   }
-  if (/^https?:\/\//i.test(trimmed)) return trimmed;
+  if (/^https?:\/\//i.test(trimmed)) {
+    return trimmed.replace(/^http:\/\//i, "https://");
+  }
   if (trimmed.startsWith("/")) {
     return origin ? `${origin}${trimmed}` : trimmed;
   }
@@ -137,14 +163,14 @@ export const loadHeadMeta = createServerFn({ method: "GET" }).handler(
     let reqHost = "";
     try {
       const { getRequestHost, getRequestProtocol } = await import("@tanstack/react-start/server");
-      reqHost = getRequestHost() ?? "";
-      reqProto = getRequestProtocol() ?? "";
+      reqHost = getRequestHost({ xForwardedHost: true }) ?? "";
+      reqProto = getRequestProtocol({ xForwardedProto: true }) ?? "";
     } catch {
       // Client/static fallback
     }
 
     const origin = resolveOriginFromEnvOrRequest(seo.canonicalUrl, reqProto, reqHost);
-    const ogImageUrl = toPublicMediaUrl(brand.ogImage || "/og.jpg", origin, "/api/og-image");
+    const ogImageUrl = toPublicMediaUrl(brand.ogImage, origin, "/api/og-image");
     const faviconUrl = brand.favicon.startsWith("data:")
       ? "/api/site-icon"
       : brand.favicon || "/assets/aistudio/icon_76793ea4.jpg";

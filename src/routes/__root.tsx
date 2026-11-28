@@ -5,7 +5,7 @@ import { AdminAuthProvider } from "@/lib/admin-auth";
 import { AuthProvider } from "@/lib/auth/provider";
 import { brandCssStyle, CmsProvider } from "@/lib/cms";
 import { I18nProvider } from "@/lib/i18n";
-import { loadHeadMeta, type HeadMetaPayload } from "@/server/publish";
+import { DEFAULT_PRODUCTION_ORIGIN, loadHeadMeta, type HeadMetaPayload } from "@/server/publish";
 import appCss from "../styles.css?url";
 
 function pageLabelForPath(pathname: string, siteName: string): { titlePrefix?: string; descriptionSuffix?: string } {
@@ -21,11 +21,13 @@ function pageLabelForPath(pathname: string, siteName: string): { titlePrefix?: s
 }
 
 function buildFallbackMeta(): HeadMetaPayload {
+  const origin = DEFAULT_PRODUCTION_ORIGIN;
+  const ogPath = seedBrand.ogImage.startsWith("/") ? seedBrand.ogImage : `/${seedBrand.ogImage}`;
   return {
-    origin: "",
+    origin,
     seo: seedSeo,
     brand: seedBrand,
-    ogImageUrl: seedBrand.ogImage,
+    ogImageUrl: /^https?:\/\//i.test(seedBrand.ogImage) ? seedBrand.ogImage : `${origin}${ogPath}`,
     faviconUrl: seedBrand.favicon,
     appleTouchIconUrl: seedBrand.appleTouchIcon,
     socialUrls: [],
@@ -67,13 +69,26 @@ export const Route = createRootRoute({
     const description = seo.metaDescription.ar || brand.ogDescription.ar;
     const ogTitle = brand.ogTitle.ar.trim() || resolvedTitle;
     const ogDescription = brand.ogDescription.ar.trim() || description;
+    const ogType = pathname.startsWith("/articles/") ? "article" : "website";
     const keywords = [...seo.keywords.ar, ...seo.keywords.en]
       .map((k) => k.trim())
       .filter(Boolean)
       .join(", ");
     const robots = isAdminRoute ? "noindex, nofollow" : seo.robots || "index, follow";
     const themeColor = brand.themeColor?.trim() || brand.colors.primary || "#6E3B2E";
-    const canonical = origin ? `${origin}${pathname === "/" ? "/" : pathname}` : "";
+    const resolvedOrigin = origin || DEFAULT_PRODUCTION_ORIGIN;
+    const canonical = `${resolvedOrigin}${pathname === "/" ? "/" : pathname}`;
+    const secureOgImageUrl = ogImageUrl ? ogImageUrl.replace(/^http:\/\//i, "https://") : "";
+    const lowerOg = secureOgImageUrl.toLowerCase();
+    const ogImageType = lowerOg.endsWith(".png")
+      ? "image/png"
+      : lowerOg.endsWith(".webp")
+        ? "image/webp"
+        : "image/jpeg";
+    const isHighResOriginal = lowerOg.includes("7faa40db_2k_5bb63d33.png");
+    const ogImageWidth = isHighResOriginal ? "2730" : "1200";
+    const ogImageHeight = isHighResOriginal ? "1536" : "630";
+    const fbAppId = brand.fbAppId?.trim() ?? "";
 
     const meta: Array<Record<string, string | undefined>> = [
       { charSet: "utf-8" },
@@ -84,11 +99,12 @@ export const Route = createRootRoute({
       { name: "googlebot", content: robots },
       { name: "theme-color", content: themeColor },
       { name: "x-cms-og", content: "1" },
-      { property: "og:type", content: "website" },
+      { property: "og:type", content: ogType },
       { property: "og:locale", content: "ar_EG" },
       { property: "og:site_name", content: siteName },
       { property: "og:title", content: ogTitle },
       { property: "og:description", content: ogDescription },
+      { property: "og:url", content: canonical },
       { name: "twitter:card", content: brand.twitterCard || "summary_large_image" },
       { name: "twitter:title", content: ogTitle },
       { name: "twitter:description", content: ogDescription },
@@ -100,17 +116,20 @@ export const Route = createRootRoute({
     if (seo.googleSiteVerification?.trim() && !isAdminRoute) {
       meta.push({ name: "google-site-verification", content: seo.googleSiteVerification.trim() });
     }
-    if (canonical) {
-      meta.push({ property: "og:url", content: canonical });
+    if (fbAppId && /^\d+$/.test(fbAppId)) {
+      meta.push({ property: "fb:app_id", content: fbAppId });
     }
-    if (ogImageUrl) {
-      meta.push({ property: "og:image", content: ogImageUrl });
-      meta.push({ property: "og:image:width", content: "1200" });
-      meta.push({ property: "og:image:height", content: "630" });
+    if (secureOgImageUrl) {
+      meta.push({ property: "og:image", content: secureOgImageUrl });
+      meta.push({ property: "og:image:secure_url", content: secureOgImageUrl });
+      meta.push({ property: "og:image:type", content: ogImageType });
+      meta.push({ property: "og:image:width", content: ogImageWidth });
+      meta.push({ property: "og:image:height", content: ogImageHeight });
       if (brand.ogImageAlt?.ar) {
         meta.push({ property: "og:image:alt", content: brand.ogImageAlt.ar });
+        meta.push({ name: "twitter:image:alt", content: brand.ogImageAlt.ar });
       }
-      meta.push({ name: "twitter:image", content: ogImageUrl });
+      meta.push({ name: "twitter:image", content: secureOgImageUrl });
     }
 
     const links: Array<Record<string, string | undefined>> = [
