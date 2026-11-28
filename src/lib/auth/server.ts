@@ -47,8 +47,11 @@ import {
   PREVIEW_CLIENT_SECRET,
 } from "./preview";
 
-// Kick (and share) PGLite bootstrap as soon as the auth server module loads in Node.
-if (typeof navigator === "undefined" || navigator.userAgent !== "Cloudflare-Workers") {
+// Kick (and share) PGLite bootstrap when running locally in Node dev.
+if (
+  (typeof navigator === "undefined" || navigator.userAgent !== "Cloudflare-Workers") &&
+  !(typeof process !== "undefined" && process.env?.VERCEL)
+) {
   void ensureDbReady().catch(() => undefined);
 }
 

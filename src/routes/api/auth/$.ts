@@ -1,17 +1,15 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { auth } from "@/lib/auth/server";
-import { env } from "@/lib/env.server";
+import { isDatabaseReady } from "@/lib/db";
 
 async function handleAuthRequest(request: Request): Promise<Response> {
-  const isWorkers =
-    typeof navigator !== "undefined" && navigator.userAgent === "Cloudflare-Workers";
-  if (isWorkers && !env("DATABASE_URL")) {
+  if (!(await isDatabaseReady())) {
     const url = new URL(request.url);
     if (url.pathname.endsWith("/get-session")) {
       return Response.json(null, { status: 200 });
     }
     return Response.json(
-      { error: "Database is not configured for authentication in Cloudflare Workers." },
+      { error: "DATABASE_URL is not configured for authentication in production." },
       { status: 503 },
     );
   }

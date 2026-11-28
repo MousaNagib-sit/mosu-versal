@@ -178,6 +178,29 @@ async function createPgliteSql(): Promise<Sql> {
 
 let sqlPromise: Promise<Sql> | null = null;
 
+async function canUsePglite(): Promise<boolean> {
+  if (isCloudflareWorkersRuntime()) return false;
+  if (typeof process !== "undefined" && process.env?.VERCEL) return false;
+  try {
+    const { existsSync } = await import("node:fs");
+    const { dirname, join } = await import("node:path");
+    const { fileURLToPath } = await import("node:url");
+    const here = dirname(fileURLToPath(import.meta.url));
+    const parentLibs = join(here, "..", "_libs");
+    if (existsSync(parentLibs) && !existsSync(join(parentLibs, "pglite.data"))) {
+      return false;
+    }
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function isDatabaseReady(): Promise<boolean> {
+  if (getDatabaseUrl()) return true;
+  return canUsePglite();
+}
+
 async function createSql(): Promise<Sql> {
   if (typeof window !== "undefined") {
     throw new Error(
@@ -189,8 +212,8 @@ async function createSql(): Promise<Sql> {
   if (connectionString) {
     return createNeonSql(connectionString);
   }
-  if (isCloudflareWorkersRuntime()) {
-    throw new Error("DATABASE_URL is not configured in Cloudflare Workers environment.");
+  if (!(await canUsePglite())) {
+    throw new Error("DATABASE_URL is not configured in this environment.");
   }
   return createPgliteSql();
 }
@@ -211,7 +234,7 @@ export function getSql(): Promise<Sql> {
 }
 
 /**
- * The shared PGLite instance (preview only), with `migrations/*.sql` applied.
+ * The shared PGLite instance (dev/preview only), with `migrations/*.sql` applied.
  * Lets Better Auth persist to the SAME embedded DB as app data in preview (via a
  * Kysely dialect). Throws when `DATABASE_URL` is set (that path uses Postgres).
  */
@@ -219,8 +242,8 @@ export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite
   if (getDatabaseUrl()) {
     throw new Error("getPglite() is only available on the PGLite fallback (no DATABASE_URL)");
   }
-  if (isCloudflareWorkersRuntime()) {
-    throw new Error("PGLite filesystem fallback is unavailable in Cloudflare Workers.");
+  if (!(await canUsePglite())) {
+    throw new Error("PGLite fallback is unavailable without DATABASE_URL in bundled production.");
   }
   await getSql();
   const pg = await globalRef.__pgliteInstance__;
@@ -231,17 +254,22 @@ export async function getPglite(): Promise<import("@electric-sql/pglite").PGlite
 /**
  * Finish DB bootstrap before the server handles traffic.
  */
-export function ensureDbReady(): Promise<void> {
-  if (getDatabaseUrl() || isCloudflareWorkersRuntime()) return Promise.resolve();
-  return getSql().then(() => undefined);
+export async function ensureDbReady(): Promise<void> {
+  if (getDatabaseUrl()) return;
+  if (!(await canUsePglite())) return;
+  await getSql();
 }
 
-// Server-only eager start: kick PGLite bootstrap in Node local preview only.
-// Never run eagerly or throw unhandled rejections inside Cloudflare Workers.
+// Server-only eager start: kick PGLite bootstrap in Node local dev only.
 const globalBoot = globalThis as typeof globalThis & {
   __pgBootstrapPromise__?: Promise<void>;
 };
-if (typeof window === "undefined" && !getDatabaseUrl() && !isCloudflareWorkersRuntime()) {
+if (
+  typeof window === "undefined" &&
+  !getDatabaseUrl() &&
+  !isCloudflareWorkersRuntime() &&
+  !(typeof process !== "undefined" && process.env?.VERCEL)
+) {
   globalBoot.__pgBootstrapPromise__ ??= ensureDbReady().catch((err) => {
     globalBoot.__pgBootstrapPromise__ = undefined;
     console.error("[db] PGLite bootstrap failed:", err);
