@@ -3,13 +3,24 @@ import { pendingMigrations } from "../../scripts/migration-plan.mjs";
 /** Which database backend is active. */
 export type DbSource = "neon" | "pglite";
 
+const DB_URL_ENV_KEYS = [
+  "DATABASE_URL",
+  "POSTGRES_URL",
+  "POSTGRES_PRISMA_URL",
+  "NEON_DATABASE_URL",
+  "STORAGE_POSTGRES_URL",
+] as const;
+
 function getDatabaseUrl(): string | undefined {
   const cfEnv = (globalThis as { __env__?: Record<string, unknown> }).__env__;
-  const raw =
-    cfEnv?.DATABASE_URL ??
-    (typeof process !== "undefined" ? process.env?.DATABASE_URL : undefined);
-  const trimmed = typeof raw === "string" ? raw.trim() : "";
-  return trimmed || undefined;
+  for (const key of DB_URL_ENV_KEYS) {
+    const raw =
+      cfEnv?.[key] ??
+      (typeof process !== "undefined" ? process.env?.[key] : undefined);
+    const trimmed = typeof raw === "string" ? raw.trim() : "";
+    if (trimmed) return trimmed;
+  }
+  return undefined;
 }
 
 function isCloudflareWorkersRuntime(): boolean {
@@ -102,7 +113,36 @@ function createNeonSql(connectionString: string): Promise<Sql> {
     types.setTypeParser(OID_INT8, Number);
     types.setTypeParser(OID_DATE, identity);
     types.setTypeParser(OID_INTERVAL, identity);
-    const pool = new Pool({ connectionString });
+    const pool = new Pool({ connectionString, max: 5 });
+
+    // Ensure schema migrations exist even if DATABASE_URL was only set at runtime.
+    const migrations = import.meta.glob("/migrations/*.sql", {
+      query: "?raw",
+      import: "default",
+      eager: true,
+    }) as Record<string, string>;
+    const client = await pool.connect();
+    try {
+      await client.query(
+        "create table if not exists _migrations (name text primary key, applied_at timestamptz not null default now())",
+      );
+      const doneRows = await client.query<{ name: string }>("select name from _migrations");
+      const done = doneRows.rows.map((r) => r.name);
+      for (const { name, path } of pendingMigrations(Object.keys(migrations), done)) {
+        await client.query("begin");
+        try {
+          await client.query(migrations[path]);
+          await client.query("insert into _migrations (name) values ($1)", [name]);
+          await client.query("commit");
+        } catch (err) {
+          await client.query("rollback").catch(() => undefined);
+          throw err;
+        }
+      }
+    } finally {
+      client.release();
+    }
+
     return toSql(async <T>(text: string, params: unknown[]) => {
       const res = await pool.query(text, params);
       return res.rows as T[];
