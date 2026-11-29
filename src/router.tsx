@@ -21,6 +21,22 @@ function AppNotFoundComponent() {
   );
 }
 
+if (typeof window !== "undefined") {
+  window.addEventListener("vite:preloadError", (event) => {
+    try {
+      const key = "app:chunk-reload-at";
+      const now = Date.now();
+      const last = Number(sessionStorage.getItem(key) || 0);
+      if (last && now - last < 15000) return;
+      sessionStorage.setItem(key, String(now));
+      event.preventDefault();
+      window.location.reload();
+    } catch {
+      // Fall back to default error boundary if sessionStorage is unavailable.
+    }
+  });
+}
+
 export function getRouter() {
   return createRouter({
     routeTree,

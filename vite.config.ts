@@ -180,6 +180,34 @@ export default defineConfig(({ command, mode, isPreview }) => {
               // manifest + head-tag middleware). Nitro v3 defaults serverDir to
               // false, so removing this silently unwires /?install=1 on deploys.
               serverDir: "./server",
+              routeRules: {
+                "/assets/**": {
+                  headers: {
+                    "cache-control": "public, max-age=31536000, immutable",
+                  },
+                },
+                "/_serverFn/**": {
+                  headers: {
+                    "cache-control": "no-store, no-cache, must-revalidate",
+                  },
+                },
+                "/api/**": {
+                  headers: {
+                    "cache-control": "no-store, no-cache, must-revalidate",
+                  },
+                },
+                "/": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/about": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/works": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/works/**": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/articles": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/articles/**": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/gatherings": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/consult": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/ask": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/studio": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+                "/login": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
+              },
             }),
           ]
         : []),
