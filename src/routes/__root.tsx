@@ -41,6 +41,13 @@ function buildFallbackMeta(): HeadMetaPayload {
 }
 
 export const Route = createRootRoute({
+  headers: () => ({
+    "cache-control": "no-store, no-cache, must-revalidate, max-age=0",
+    pragma: "no-cache",
+    expires: "0",
+    "cdn-cache-control": "no-store",
+    "vercel-cdn-cache-control": "no-store",
+  }),
   loader: async () => {
     try {
       return await loadHeadMeta();

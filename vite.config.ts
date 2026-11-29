@@ -180,34 +180,44 @@ export default defineConfig(({ command, mode, isPreview }) => {
               // manifest + head-tag middleware). Nitro v3 defaults serverDir to
               // false, so removing this silently unwires /?install=1 on deploys.
               serverDir: "./server",
-              routeRules: {
-                "/assets/**": {
-                  headers: {
-                    "cache-control": "public, max-age=31536000, immutable",
+              routeRules: (() => {
+                const noStoreHeaders = {
+                  "cache-control": "no-store, no-cache, must-revalidate, max-age=0",
+                  pragma: "no-cache",
+                  expires: "0",
+                  "cdn-cache-control": "no-store",
+                  "vercel-cdn-cache-control": "no-store",
+                };
+                return {
+                  "/assets/**": {
+                    headers: {
+                      "cache-control": "public, max-age=31536000, immutable",
+                    },
                   },
-                },
-                "/_serverFn/**": {
-                  headers: {
-                    "cache-control": "no-store, no-cache, must-revalidate",
-                  },
-                },
-                "/api/**": {
-                  headers: {
-                    "cache-control": "no-store, no-cache, must-revalidate",
-                  },
-                },
-                "/": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/about": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/works": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/works/**": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/articles": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/articles/**": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/gatherings": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/consult": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/ask": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/studio": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-                "/login": { headers: { "cache-control": "no-store, no-cache, must-revalidate" } },
-              },
+                  "/sw.js": { headers: noStoreHeaders },
+                  "/service-worker.js": { headers: noStoreHeaders },
+                  "/__grok/manifest.webmanifest": { headers: noStoreHeaders },
+                  "/_serverFn/**": { headers: noStoreHeaders },
+                  "/api/**": { headers: noStoreHeaders },
+                  "/": { headers: noStoreHeaders },
+                  "/about": { headers: noStoreHeaders },
+                  "/about/": { headers: noStoreHeaders },
+                  "/works": { headers: noStoreHeaders },
+                  "/works/**": { headers: noStoreHeaders },
+                  "/articles": { headers: noStoreHeaders },
+                  "/articles/**": { headers: noStoreHeaders },
+                  "/gatherings": { headers: noStoreHeaders },
+                  "/gatherings/": { headers: noStoreHeaders },
+                  "/consult": { headers: noStoreHeaders },
+                  "/consult/": { headers: noStoreHeaders },
+                  "/ask": { headers: noStoreHeaders },
+                  "/ask/": { headers: noStoreHeaders },
+                  "/studio": { headers: noStoreHeaders },
+                  "/studio/": { headers: noStoreHeaders },
+                  "/login": { headers: noStoreHeaders },
+                  "/login/": { headers: noStoreHeaders },
+                };
+              })(),
             }),
           ]
         : []),

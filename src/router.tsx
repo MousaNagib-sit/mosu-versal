@@ -21,20 +21,54 @@ function AppNotFoundComponent() {
   );
 }
 
+function reloadOnceWithGuard(key: string) {
+  try {
+    const now = Date.now();
+    const last = Number(sessionStorage.getItem(key) || 0);
+    if (last && now - last < 15000) return;
+    sessionStorage.setItem(key, String(now));
+    window.location.reload();
+  } catch {
+    // Fall back gracefully if sessionStorage is unavailable.
+  }
+}
+
 if (typeof window !== "undefined") {
   window.addEventListener("vite:preloadError", (event) => {
-    try {
-      const key = "app:chunk-reload-at";
-      const now = Date.now();
-      const last = Number(sessionStorage.getItem(key) || 0);
-      if (last && now - last < 15000) return;
-      sessionStorage.setItem(key, String(now));
-      event.preventDefault();
+    event.preventDefault();
+    reloadOnceWithGuard("app:chunk-reload-at");
+  });
+
+  window.addEventListener("pageshow", (event) => {
+    if (event.persisted) {
       window.location.reload();
-    } catch {
-      // Fall back to default error boundary if sessionStorage is unavailable.
     }
   });
+
+  void (async () => {
+    let clearedStaleSwOrCache = false;
+    try {
+      if ("serviceWorker" in navigator) {
+        const registrations = await navigator.serviceWorker.getRegistrations();
+        if (registrations.length > 0) {
+          const results = await Promise.all(registrations.map((reg) => reg.unregister()));
+          if (results.some(Boolean)) clearedStaleSwOrCache = true;
+        }
+      }
+      if ("caches" in window) {
+        const cacheKeys = await window.caches.keys();
+        if (cacheKeys.length > 0) {
+          await Promise.all(cacheKeys.map((key) => window.caches.delete(key)));
+          clearedStaleSwOrCache = true;
+        }
+      }
+    } catch {
+      // Ignore browser permission/private-mode restrictions on SW or CacheStorage
+    }
+    if (clearedStaleSwOrCache) {
+      reloadOnceWithGuard("app:sw-cleanup-reload-at");
+    }
+  })();
 }
 
 export function getRouter() {
