@@ -254,9 +254,7 @@
     renderAll();
   });
   el("studio-btn").addEventListener("click", function () {
-    var n = el("studio-note");
-    n.textContent = t(A.ui.studioNote);
-    n.classList.toggle("hidden");
+    window.location.href = "studio";
   });
   el("index-btn").addEventListener("click", function () {
     el("index-panel").classList.toggle("hidden");

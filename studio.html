@@ -1,0 +1,60 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>لوحة التحكم | موقع الدكتور موسى نجيب موسى</title>
+<meta name="description" content="لوحة تحكم موقع الدكتور موسى نجيب موسى: التحرير من Google AI Studio، والكود على GitHub، والنشر على Vercel.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="styles.css">
+<style>
+  .studio-wrap { max-width: 880px; margin: 0 auto; }
+  .studio-grid { display: grid; gap: 1rem; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 1.2rem 0; }
+  .studio-card h3 { margin: 0 0 .4rem; }
+  .studio-card p { color: var(--muted); margin: 0 0 .9rem; }
+  .steps { counter-reset: step; display: grid; gap: .7rem; margin: 1rem 0; }
+  .steps li { list-style: none; background: var(--paper); border: 1px solid var(--line); border-radius: 1.1rem; padding: .8rem 1rem; }
+  .steps li::before { counter-increment: step; content: counter(step); display: inline-grid; place-items: center; width: 1.6rem; height: 1.6rem; border-radius: 50%; background: var(--sage); color: var(--foam); font-weight: 800; margin-inline-end: .6rem; }
+  ul.steps { padding: 0; margin: 1rem 0; }
+  .back { margin-bottom: 1rem; display: inline-block; }
+</style>
+</head>
+<body>
+<div class="content studio-wrap">
+  <a class="pill pill-quiet back" href="/">← الرجوع إلى الموقع</a>
+  <div class="section-head">
+    <div class="eyebrow">لوحة التحكم</div>
+    <h2>استوديو التحرير</h2>
+    <p>الموقع الآن نسخة ثابتة بسيطة: ما يُرفع إلى GitHub يظهر هنا كما هو. التحرير يتم من Google AI Studio، والكود محفوظ على GitHub، والنشر تلقائي على Vercel.</p>
+  </div>
+
+  <div class="studio-grid">
+    <div class="card studio-card">
+      <h3>١ · حرّر في Google AI Studio</h3>
+      <p>افتح مشروع الموقع في وضع Build، واطلب التعديل من Gemini، ثم ادفعه من تبويب GitHub داخل الاستوديو.</p>
+      <a class="pill pill-sage" href="https://aistudio.google.com/apps" target="_blank" rel="noopener">افتح AI Studio</a>
+    </div>
+    <div class="card studio-card">
+      <h3>٢ · الكود على GitHub</h3>
+      <p>المستودع MousaNagib-sit/mosu-versal هو مصدر الحقيقة الوحيد. ملفات الموقع: index.html و styles.css و data.js و app.js، والصور داخل public.</p>
+      <a class="pill pill-quiet" href="https://github.com/MousaNagib-sit/mosu-versal" target="_blank" rel="noopener">افتح المستودع</a>
+    </div>
+    <div class="card studio-card">
+      <h3>٣ · النشر على Vercel</h3>
+      <p>مشروع واحد فقط: mosu-nagib. كل دفع على فرع main يُنشر تلقائيًا خلال ثوانٍ، بلا خطوة بناء.</p>
+      <a class="pill pill-quiet" href="https://vercel.com/forsastorenet-8333/mosu-nagib" target="_blank" rel="noopener">افتح مشروع Vercel</a>
+    </div>
+  </div>
+
+  <h3>إزاي التعديل بيوصل للموقع؟</h3>
+  <ul class="steps">
+    <li>عدّل في Google AI Studio وادفع التعديل إلى GitHub (فرع main).</li>
+    <li>Vercel يلتقط الدفع وينشره تلقائيًا — جرّبناها وظهرت على الموقع في ثوانٍ.</li>
+    <li>افتح mosu-nagib.vercel.app وحدّث الصفحة لتتأكد أن التعديل ظهر.</li>
+  </ul>
+  <p style="color:var(--muted)">ملحوظة: لا تعدّل من أي نسخة قديمة من المشروع — النسخة الحية الوحيدة هي المستوردة من GitHub.</p>
+</div>
+</body>
+</html>
