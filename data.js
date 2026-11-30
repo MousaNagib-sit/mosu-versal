@@ -29,6 +29,7 @@ window.ARCHIVE = {
     },
     officeSection: {
       image: "/public/portraits/office.jpg",
+      imageFrame: { x: 50, y: 20, scale: 1, fit: "cover" },
       eyebrow: { ar: "في المكتب", en: "In the study" },
       title: { ar: "بين التمثال والورق", en: "Between the bust and the page" },
       body: {
@@ -49,6 +50,68 @@ window.ARCHIVE = {
       en: "An introductory archive drawn from published biographies. It speaks for the studio only after a supervisor publishes."
     }
   },
+  heroOverlay: {
+    visible: true,
+    opacity: 65,
+    badge: { ar: "قاص وروائي", en: "Storyteller" },
+    title: { ar: "د. موسى نجيب موسى", en: "Dr. Moussa Naguib Moussa" },
+    subtitle: { ar: "دكتوراه بامتياز مع مرتبة الشرف الأولى، ٢٠١١", en: "Ph.D. with highest honors, 2011" }
+  },
+  heroSlides: [
+    {
+      src: "/public/portraits/portrait.jpg",
+      alt: { ar: "الدكتور موسى نجيب موسى — بورتريه رسمي", en: "Dr. Moussa Naguib Moussa — Official portrait" },
+      frame: { x: 50, y: 15, scale: 1, fit: "cover" },
+      badge: { ar: "قاص وروائي", en: "Storyteller" },
+      title: { ar: "د. موسى نجيب موسى", en: "Dr. Moussa Naguib Moussa" },
+      subtitle: { ar: "دكتوراه بامتياز مع مرتبة الشرف الأولى، ٢٠١١", en: "Ph.D. with highest honors, 2011" }
+    },
+    {
+      src: "/public/portraits/evening.jpg",
+      alt: { ar: "الدكتور موسى نجيب موسى في أمسية ثقافية", en: "Dr. Moussa Naguib Moussa at a cultural evening" },
+      frame: { x: 50, y: 18, scale: 1, fit: "cover" },
+      badge: { ar: "أمسيات أدبية", en: "Literary evenings" },
+      title: { ar: "القصة والرواية منذ التسعينيات", en: "Fiction since the 1990s" },
+      subtitle: { ar: "عضو اتحاد الكتاب العرب ودار ناجي نعمان", en: "Member of the Arab Writers Union & Naji Naaman House" }
+    },
+    {
+      src: "/public/portraits/laugh.jpg",
+      alt: { ar: "لقطة إنسانية للدكتور موسى نجيب موسى", en: "Candid portrait of Dr. Moussa Naguib Moussa" },
+      frame: { x: 50, y: 18, scale: 1, fit: "cover" },
+      badge: { ar: "إنسانياً", en: "Human touch" },
+      title: { ar: "الخدمة الاجتماعية والأسرة", en: "Social work & family care" },
+      subtitle: { ar: "الطفولة، رعاية الموهوبين، والتأهيل الاجتماعي", en: "Childhood, gifted care, and social rehabilitation" }
+    },
+    {
+      src: "/public/portraits/office.jpg",
+      alt: { ar: "في مكتب الدكتور موسى نجيب موسى", en: "In Dr. Moussa Naguib Moussa's study" },
+      frame: { x: 50, y: 20, scale: 1, fit: "cover" },
+      badge: { ar: "في المكتب", en: "In the study" },
+      title: { ar: "بين التمثال والورق", en: "Between the bust and the page" },
+      subtitle: { ar: "أكثر من ثلاثين مؤلفاً وبحثاً في الأرشيف", en: "Over thirty books and studies in the archive" }
+    },
+    {
+      src: "/public/portraits/conference.jpg",
+      alt: { ar: "مؤتمر التربية الخاصة", en: "Special education conference" },
+      frame: { x: 50, y: 20, scale: 1, fit: "cover" },
+      badge: { ar: "مؤتمرات علمية", en: "Conferences" },
+      title: { ar: "التربية الخاصة وتنمية الموهبة", en: "Special education & giftedness" },
+      subtitle: { ar: "مشاركات وتنظيم مؤتمرات دولية متخصصة", en: "International scientific conferences" }
+    }
+  ],
+  homeSections: [
+    { id: "hero", visible: true },
+    { id: "about", visible: true },
+    { id: "works", visible: true },
+    { id: "articles", visible: true },
+    { id: "gatherings", visible: true },
+    { id: "consult", visible: true },
+    { id: "ask", visible: true }
+  ],
+  homeWorksLimit: 8,
+  consultationEmail: "",
+  gatheringsImageFrame: { x: 50, y: 20, scale: 1, fit: "cover" },
+  showGatheringsImage: true,
   categories: [
     { id: "stories", title: { ar: "مجموعات قصصية", en: "Story collections" } },
     { id: "narrative", title: { ar: "أعمال سردية", en: "Narrative books" } },
@@ -214,6 +277,205 @@ window.ARCHIVE = {
     askResults: { ar: "نتائج من الأرشيف", en: "Results from the archive" },
     searchPlaceholder: { ar: "ابحث في الفهرس: عنوان، سنة، موضوع…", en: "Search the index: title, year, topic…" },
     searchNoResult: { ar: "لا نتائج مطابقة في الفهرس.", en: "No matching results in the index." },
+    moreWorks: { ar: "المزيد", en: "More" },
+    lessWorks: { ar: "عرض أقل", en: "Show less" },
     studioNote: { ar: "استوديو التحرير قيد الإعداد في هذه النسخة النظيفة.", en: "The editing studio is a placeholder in this clean rebuild." }
+  },
+  seo: {
+    metaTitle: {
+      ar: "الدكتور موسى نجيب موسى | قاص وروائي وباحث في الخدمة الاجتماعية",
+      en: "Dr. Moussa Naguib Moussa | Novelist, Storyteller & Social Work Scholar"
+    },
+    titleTemplate: {
+      ar: "{title} — الدكتور موسى نجيب موسى",
+      en: "{title} — Dr. Moussa Naguib Moussa"
+    },
+    metaDescription: {
+      ar: "الموقع والأرشيف الرسمي للدكتور موسى نجيب موسى: السيرة الذاتية، المؤلفات والكتب، المقالات، المؤتمرات، وحجز الاستشارات الأسرية والتأهيلية.",
+      en: "Official archive of Dr. Moussa Naguib Moussa: biography, books and studies, essays, conferences, and family rehabilitation consultations."
+    },
+    keywords: {
+      ar: [
+        "الدكتور موسى نجيب موسى",
+        "موسى نجيب موسى معوض",
+        "قاص وروائي مصري",
+        "الاستشارات الأسرية والتأهيلية",
+        "أدب الطفل العربي",
+        "تأهيل أسر السجناء",
+        "نادي أدب مطاي",
+        "اتحاد الكتاب العرب"
+      ],
+      en: [
+        "Moussa Naguib Moussa",
+        "Dr. Moussa Naguib Moussa",
+        "Egyptian novelist",
+        "Arabic short stories",
+        "family consultation",
+        "social work rehabilitation",
+        "children literature",
+        "Arab Writers Union"
+      ]
+    },
+    robots: "index, follow",
+    canonicalUrl: "",
+    googleSiteVerification: "",
+    schema: {
+      enabled: true,
+      personName: { ar: "الدكتور موسى نجيب موسى", en: "Dr. Moussa Naguib Moussa" },
+      jobTitle: {
+        ar: "قاص وروائي وباحث في الخدمة الاجتماعية ومستشار أسري وتأهيلي",
+        en: "Storyteller, Novelist, Social Work Researcher & Family Consultant"
+      },
+      locality: { ar: "مطاي، المنيا", en: "Matay, Minya" },
+      country: { ar: "مصر", en: "Egypt" },
+      knowsAbout: {
+        ar: ["القصة القصيرة", "الرواية العربية", "أدب الطفل", "المسرح", "الخدمة الاجتماعية", "الاستشارات الأسرية", "رعاية الموهوبين", "التأهيل الاجتماعي"],
+        en: ["Short Fiction", "Arabic Novel", "Children's Literature", "Theatre", "Social Work", "Family Counseling", "Gifted Children", "Social Rehabilitation"]
+      }
+    }
+  },
+  brand: {
+    siteName: { ar: "موسى نجيب موسى", en: "Moussa Naguib Moussa" },
+    siteBadge: { ar: "أرشيف أدبي", en: "A literary archive" },
+    siteTagline: { ar: "قاص · روائي · خدمة اجتماعية", en: "Fiction · social work" },
+    headerLabel: { ar: "موقع الدكتور موسى نجيب موسى", en: "Dr. Moussa Naguib Moussa" },
+    footerNote: {
+      ar: "أرشيف تعريفي مبني على السير المنشورة. ليس ناطقاً رسمياً إلا حين ينشر المشرف من الاستوديو.",
+      en: "An introductory archive drawn from published biographies. It speaks for the studio only after a supervisor publishes."
+    },
+    ogImage: "/public/dr-mousa-share-card.jpg",
+    ogImageFrame: { x: 50, y: 50, scale: 1, fit: "cover" },
+    ogImageAlt: { ar: "الموقع الرسمي للدكتور موسى نجيب موسى", en: "Official Website of Dr. Moussa Naguib Moussa" },
+    ogTitle: {
+      ar: "موسى نجيب موسى — قاص وروائي وباحث في الخدمة الاجتماعية",
+      en: "Moussa Naguib Moussa — Writer & Social Work Scholar"
+    },
+    ogDescription: {
+      ar: "الأرشيف الرسمي للمؤلفات والروايات والمقالات والمؤتمرات وحجز الاستشارات الأسرية والتأهيلية.",
+      en: "Official archive of works, essays, conferences, and family rehabilitation consultations."
+    },
+    twitterCard: "summary_large_image",
+    fbAppId: "",
+    favicon: "/public/assets/aistudio/icon_76793ea4.jpg",
+    appleTouchIcon: "/public/assets/aistudio/icon_76793ea4.jpg",
+    logoUrl: "",
+    logoFrame: { x: 50, y: 50, scale: 1, fit: "cover" },
+    showLogoInHeader: false,
+    colors: {
+      primary: "#6e3b2e",
+      secondary: "#3f6a60",
+      canvas: "#f3eee6",
+      paper: "#faf6f0",
+      ink: "#2c2824",
+      muted: "#6f675e",
+      line: "#e3d9cc"
+    },
+    cardRadius: "rounded"
+  },
+  themePresets: [
+    {
+      id: "umber-paper",
+      title: { ar: "ورق دافئ وعنبر (الافتراضي)", en: "Warm Paper & Umber (Default)" },
+      colors: { primary: "#6e3b2e", secondary: "#3f6a60", canvas: "#f3eee6", paper: "#faf6f0", ink: "#2c2824", muted: "#6f675e", line: "#e3d9cc" }
+    },
+    {
+      id: "atlantic-ink",
+      title: { ar: "كحلي أطلسي ونحاسي", en: "Atlantic Navy & Copper" },
+      colors: { primary: "#1e3a5f", secondary: "#9a5b25", canvas: "#f2f4f7", paper: "#ffffff", ink: "#1a222d", muted: "#5b6574", line: "#dce2ea" }
+    },
+    {
+      id: "emerald-archive",
+      title: { ar: "زمردي تراثي وخشب الجوز", en: "Heritage Emerald & Walnut" },
+      colors: { primary: "#1b4d3e", secondary: "#7a442e", canvas: "#f1f4f0", paper: "#fbfcfa", ink: "#1f2924", muted: "#5f6c64", line: "#d7e0d8" }
+    },
+    {
+      id: "burgundy-ivory",
+      title: { ar: "عنابي ملكي وعاجي", en: "Royal Burgundy & Ivory" },
+      colors: { primary: "#6b1d2f", secondary: "#2b5b6c", canvas: "#f7f1ee", paper: "#fffdfb", ink: "#291e21", muted: "#705f64", line: "#e7d8d3" }
+    },
+    {
+      id: "nocturne-gold",
+      title: { ar: "داكن ليلي وذهبي عتيق", en: "Nocturne & Antique Gold" },
+      colors: { primary: "#c2845b", secondary: "#5da392", canvas: "#161412", paper: "#211d1a", ink: "#f3ece2", muted: "#b0a496", line: "#38312b" }
+    }
+  ],
+  keywordSuggestions: {
+    ar: [
+      "الدكتور موسى نجيب موسى",
+      "مؤلفات دكتور موسى نجيب",
+      "مركز الاستشارات الأسرية والتأهيلية",
+      "علاج اضطرابات الأطفال السلوكية",
+      "توجيه الأسر ورعاية الموهوبين",
+      "أدب مصري معاصر",
+      "قصص أطفال هادفة",
+      "دراسات الخدمة الاجتماعية",
+      "حجز استشارة أسرية أونلاين",
+      "تأهيل أسر المفرج عنهم"
+    ],
+    en: [
+      "Dr. Moussa Naguib Moussa",
+      "Arabic literary archive",
+      "Egyptian short story writer",
+      "Family counseling Egypt",
+      "Child behavioral guidance",
+      "Gifted children parenting",
+      "Social rehabilitation research",
+      "Arabic children books"
+    ]
   }
 };
+
+window.cloneArchive = function cloneArchive(obj) {
+  return JSON.parse(JSON.stringify(obj));
+};
+
+window.mergeArchiveOverride = function mergeArchiveOverride(base, ov) {
+  var out = window.cloneArchive(base);
+  if (!ov || typeof ov !== "object") return out;
+  if (ov.person) {
+    Object.keys(ov.person).forEach(function (k) {
+      if (k === "officeSection" && ov.person.officeSection) {
+        out.person.officeSection = Object.assign({}, out.person.officeSection, ov.person.officeSection);
+      } else if (k === "centerSection" && ov.person.centerSection) {
+        out.person.centerSection = Object.assign({}, out.person.centerSection, ov.person.centerSection);
+      } else if (ov.person[k] !== undefined) {
+        out.person[k] = ov.person[k];
+      }
+    });
+  }
+  if (ov.heroOverlay) out.heroOverlay = Object.assign({}, out.heroOverlay, ov.heroOverlay);
+  if (Array.isArray(ov.heroSlides) && ov.heroSlides.length) out.heroSlides = ov.heroSlides;
+  if (Array.isArray(ov.homeSections) && ov.homeSections.length) out.homeSections = ov.homeSections;
+  if (typeof ov.homeWorksLimit === "number" && ov.homeWorksLimit >= 1) out.homeWorksLimit = ov.homeWorksLimit;
+  if (typeof ov.consultationEmail === "string") out.consultationEmail = ov.consultationEmail;
+  if (typeof ov.gatheringsImage === "string") out.gatheringsImage = ov.gatheringsImage;
+  if (ov.gatheringsImageFrame) out.gatheringsImageFrame = ov.gatheringsImageFrame;
+  if (typeof ov.showGatheringsImage === "boolean") out.showGatheringsImage = ov.showGatheringsImage;
+  if (Array.isArray(ov.works)) out.works = ov.works;
+  if (Array.isArray(ov.articles)) out.articles = ov.articles;
+  if (Array.isArray(ov.gatherings)) out.gatherings = ov.gatherings;
+  if (Array.isArray(ov.services)) out.services = ov.services;
+  if (Array.isArray(ov.awards)) out.awards = ov.awards;
+  if (Array.isArray(ov.education)) out.education = ov.education;
+  if (Array.isArray(ov.roles)) out.roles = ov.roles;
+  if (Array.isArray(ov.socials)) out.socials = ov.socials;
+  if (ov.facts) out.facts = Object.assign({}, out.facts, ov.facts);
+  if (ov.ask) out.ask = Object.assign({}, out.ask, ov.ask);
+  if (ov.ui) out.ui = Object.assign({}, out.ui, ov.ui);
+  if (ov.seo) {
+    out.seo = Object.assign({}, out.seo, ov.seo);
+    if (ov.seo.keywords) out.seo.keywords = Object.assign({}, out.seo.keywords, ov.seo.keywords);
+    if (ov.seo.schema) {
+      out.seo.schema = Object.assign({}, out.seo.schema, ov.seo.schema);
+      if (ov.seo.schema.knowsAbout) {
+        out.seo.schema.knowsAbout = Object.assign({}, out.seo.schema.knowsAbout, ov.seo.schema.knowsAbout);
+      }
+    }
+  }
+  if (ov.brand) {
+    out.brand = Object.assign({}, out.brand, ov.brand);
+    if (ov.brand.colors) out.brand.colors = Object.assign({}, out.brand.colors, ov.brand.colors);
+  }
+  return out;
+};
+

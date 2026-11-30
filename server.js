@@ -1,39 +1,643 @@
 import express from "express";
+import fs from "node:fs";
 import path from "node:path";
+import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 
+const DEFAULT_ADMIN_USER = "Nageebadmin";
+const DEFAULT_PASS_SALT = "0b645269f24564f33f29749746c407ba";
+const DEFAULT_PASS_HASH =
+  "687f86ec0667428d5a1d82ffe17bce211b0971323bf728898cd6d1dd279de821ed4fb98b33daca418530393039662872e5a9e9f8e1a87852a7c4c1e7edcd0319";
+
+const TOKEN_TTL_MS = 1000 * 60 * 60 * 12;
+const DEFAULT_ICON_PATH = "/public/assets/aistudio/icon_76793ea4.jpg";
+const DEFAULT_SHARE_IMAGE = "/public/dr-mousa-share-card.jpg";
+const DEFAULT_PRODUCTION_ORIGIN = "https://mosu-nagib.vercel.app";
+
+const globalSecretRef = globalThis;
+function getSessionSecret() {
+  const configured = String(process.env.ADMIN_SESSION_SECRET || "").trim();
+  if (configured) return configured;
+  if (!globalSecretRef.__mnmAdminSessionSecret__) {
+    globalSecretRef.__mnmAdminSessionSecret__ = randomBytes(32).toString("hex");
+  }
+  return globalSecretRef.__mnmAdminSessionSecret__;
+}
+
+function safeEqualText(a, b) {
+  const bufA = Buffer.from(String(a), "utf8");
+  const bufB = Buffer.from(String(b), "utf8");
+  if (bufA.length !== bufB.length) return false;
+  return timingSafeEqual(bufA, bufB);
+}
+
+function verifyCredentials(username, password) {
+  const expectedUser = String(process.env.ADMIN_USERNAME || "").trim() || DEFAULT_ADMIN_USER;
+  if (!safeEqualText(String(username || "").trim(), expectedUser)) return false;
+
+  const envPassword = String(process.env.ADMIN_PASSWORD || "");
+  if (envPassword) {
+    return safeEqualText(String(password || ""), envPassword);
+  }
+
+  const derived = scryptSync(String(password || ""), DEFAULT_PASS_SALT, 64);
+  const expected = Buffer.from(DEFAULT_PASS_HASH, "hex");
+  if (derived.length !== expected.length) return false;
+  return timingSafeEqual(derived, expected);
+}
+
+function issueAdminToken(username) {
+  const payload = Buffer.from(
+    JSON.stringify({ sub: username, exp: Date.now() + TOKEN_TTL_MS }),
+    "utf8"
+  ).toString("base64url");
+  const sig = createHmac("sha256", getSessionSecret()).update(payload).digest("base64url");
+  return `${payload}.${sig}`;
+}
+
+function verifyAdminToken(token) {
+  if (!token || typeof token !== "string") return null;
+  const dot = token.indexOf(".");
+  if (dot <= 0) return null;
+  const payload = token.slice(0, dot);
+  const sig = token.slice(dot + 1);
+  if (!payload || !sig) return null;
+
+  const expectedSig = createHmac("sha256", getSessionSecret()).update(payload).digest("base64url");
+  if (!safeEqualText(sig, expectedSig)) return null;
+
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, "base64url").toString("utf8"));
+    if (typeof parsed.sub !== "string" || !parsed.sub) return null;
+    if (typeof parsed.exp !== "number" || parsed.exp < Date.now()) return null;
+    return { username: parsed.sub };
+  } catch {
+    return null;
+  }
+}
+
+function extractBearerToken(req) {
+  const authHeader = String(req.headers.authorization || "");
+  if (!authHeader.startsWith("Bearer ")) return null;
+  return authHeader.slice(7).trim();
+}
+
+function requireAdmin(req, res, next) {
+  const token = extractBearerToken(req);
+  const admin = verifyAdminToken(token);
+  if (!admin) {
+    return res.status(401).json({ ok: false, error: "unauthorized" });
+  }
+  req.admin = admin;
+  return next();
+}
+
+// ---- Persistence Layer (storage/site-state.json with /tmp fallback) ----
+const PRIMARY_STATE_FILE = path.join(__dirname, "storage", "site-state.json");
+const FALLBACK_STATE_FILE = "/tmp/mosu-site-state.json";
+
+function readState() {
+  for (const file of [PRIMARY_STATE_FILE, FALLBACK_STATE_FILE]) {
+    try {
+      if (fs.existsSync(file)) {
+        const raw = fs.readFileSync(file, "utf8");
+        const parsed = JSON.parse(raw);
+        return {
+          siteOverride: parsed.siteOverride && typeof parsed.siteOverride === "object" ? parsed.siteOverride : null,
+          consultations: Array.isArray(parsed.consultations) ? parsed.consultations : [],
+          updatedAt: parsed.updatedAt || null,
+          updatedBy: parsed.updatedBy || null,
+        };
+      }
+    } catch {
+      // try next path
+    }
+  }
+  return { siteOverride: null, consultations: [], updatedAt: null, updatedBy: null };
+}
+
+function writeState(nextState) {
+  const serialized = JSON.stringify(nextState, null, 2);
+  for (const file of [PRIMARY_STATE_FILE, FALLBACK_STATE_FILE]) {
+    try {
+      const dir = path.dirname(file);
+      fs.mkdirSync(dir, { recursive: true });
+      const tmp = `${file}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmp, serialized, "utf8");
+      fs.renameSync(tmp, file);
+      return true;
+    } catch {
+      // fallback to /tmp if workspace directory is read-only
+    }
+  }
+  return false;
+}
+
+// ---- Helpers for SEO / OG HTML Injection ----
+function escapeHtmlAttr(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/"/g, "&quot;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;");
+}
+
+function safeJsonForHtml(value) {
+  return JSON.stringify(value)
+    .replace(/</g, "\\u003c")
+    .replace(/>/g, "\\u003e")
+    .replace(/&/g, "\\u0026")
+    .replace(/\u2028/g, "\\u2028")
+    .replace(/\u2029/g, "\\u2029");
+}
+
+function isLocalOrInternalHost(host) {
+  const clean = String(host || "").split(",")[0].trim().split(":")[0].toLowerCase();
+  if (!clean || !clean.includes(".")) return true;
+  return (
+    clean === "localhost" ||
+    clean === "127.0.0.1" ||
+    clean === "0.0.0.0" ||
+    clean.startsWith("127.") ||
+    clean.startsWith("10.") ||
+    clean.startsWith("192.168.")
+  );
+}
+
+function resolveOrigin(req, canonicalUrl) {
+  const custom = String(canonicalUrl || "").trim().replace(/\/+$/, "");
+  if (custom && /^https?:\/\//i.test(custom)) {
+    return custom.replace(/^http:\/\//i, "https://");
+  }
+  const reqHost = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+    .split(",")[0]
+    .trim()
+    .replace(/\/+$/, "");
+  const reqProto = String(req.headers["x-forwarded-proto"] || req.protocol || "https")
+    .split(",")[0]
+    .trim();
+  if (reqHost && !isLocalOrInternalHost(reqHost)) {
+    const proto = reqProto === "http" && reqHost.includes(":") ? "http" : "https";
+    return `${proto}://${reqHost}`;
+  }
+  const prodHost = String(process.env.VERCEL_PROJECT_PRODUCTION_URL || process.env.APP_URL || "")
+    .trim()
+    .replace(/\/+$/, "");
+  if (prodHost) {
+    return /^https?:\/\//i.test(prodHost) ? prodHost : `https://${prodHost}`;
+  }
+  return DEFAULT_PRODUCTION_ORIGIN;
+}
+
+function isSafeImageSrc(val) {
+  const s = String(val || "").trim();
+  if (!s) return false;
+  if (s.startsWith("/")) return true;
+  if (/^https?:\/\//i.test(s)) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(s)) return true;
+  return false;
+}
+
+function decodeDataUrl(dataUrl) {
+  const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
+  if (!match) return null;
+  return {
+    mime: match[1],
+    buffer: Buffer.from(match[2], "base64"),
+  };
+}
+
+function toAbsoluteMediaUrl(src, origin, fallbackEndpoint) {
+  const s = String(src || "").trim();
+  if (!s) return `${origin}${DEFAULT_SHARE_IMAGE}`;
+  if (s.startsWith("data:")) return `${origin}${fallbackEndpoint}`;
+  if (/^https?:\/\//i.test(s)) return s;
+  if (s.startsWith("/")) return `${origin}${s}`;
+  return `${origin}/${s}`;
+}
+
+function buildHeadInjection(req, siteOverride) {
+  const brand = siteOverride?.brand || {};
+  const seo = siteOverride?.seo || {};
+  const origin = resolveOrigin(req, seo.canonicalUrl);
+
+  const title =
+    seo?.metaTitle?.ar ||
+    brand?.ogTitle?.ar ||
+    "الدكتور موسى نجيب موسى | قاص وروائي وباحث في الخدمة الاجتماعية";
+  const description =
+    seo?.metaDescription?.ar ||
+    brand?.ogDescription?.ar ||
+    "الموقع والأرشيف الرسمي للدكتور موسى نجيب موسى: السيرة الذاتية، المؤلفات والكتب، المقالات، المؤتمرات، وحجز الاستشارات الأسرية والتأهيلية.";
+
+  const keywordsAr = Array.isArray(seo?.keywords?.ar) ? seo.keywords.ar.join(", ") : "";
+  const robots = seo?.robots || "index, follow";
+  const canonical = seo?.canonicalUrl ? String(seo.canonicalUrl).trim() : origin;
+  const googleVerify = seo?.googleSiteVerification ? String(seo.googleSiteVerification).trim() : "";
+
+  const ogTitle = brand?.ogTitle?.ar || title;
+  const ogDesc = brand?.ogDescription?.ar || description;
+  const ogImgRaw = isSafeImageSrc(brand?.ogImage) ? brand.ogImage : DEFAULT_SHARE_IMAGE;
+  const ogImageUrl = toAbsoluteMediaUrl(ogImgRaw, origin, "/api/og-image");
+  const ogAlt = brand?.ogImageAlt?.ar || "الموقع الرسمي للدكتور موسى نجيب موسى";
+  const siteName = brand?.siteName?.ar || "موسى نجيب موسى";
+  const twitterCard = brand?.twitterCard === "summary" ? "summary" : "summary_large_image";
+  const fbAppId = brand?.fbAppId ? String(brand.fbAppId).trim() : "";
+
+  const faviconRaw = isSafeImageSrc(brand?.favicon) ? brand.favicon : DEFAULT_ICON_PATH;
+  const faviconUrl = faviconRaw.startsWith("data:") ? "/api/site-icon" : faviconRaw;
+  const appleRaw = isSafeImageSrc(brand?.appleTouchIcon) ? brand.appleTouchIcon : faviconRaw;
+  const appleUrl = appleRaw.startsWith("data:") ? "/api/site-icon?kind=apple" : appleRaw;
+
+  const schemaEnabled = seo?.schema?.enabled !== false;
+  const schemaObj = schemaEnabled
+    ? {
+        "@context": "https://schema.org",
+        "@type": "Person",
+        name: seo?.schema?.personName?.ar || "الدكتور موسى نجيب موسى",
+        alternateName: seo?.schema?.personName?.en || "Dr. Moussa Naguib Moussa",
+        jobTitle:
+          seo?.schema?.jobTitle?.ar ||
+          "قاص وروائي وباحث في الخدمة الاجتماعية ومستشار أسري وتأهيلي",
+        url: origin,
+        image: ogImageUrl,
+        homeLocation: {
+          "@type": "Place",
+          name: `${seo?.schema?.locality?.ar || "مطاي، المنيا"}، ${seo?.schema?.country?.ar || "مصر"}`,
+        },
+        knowsAbout: Array.isArray(seo?.schema?.knowsAbout?.ar)
+          ? seo.schema.knowsAbout.ar
+          : ["القصة القصيرة", "الرواية العربية", "أدب الطفل", "الخدمة الاجتماعية", "الاستشارات الأسرية"],
+      }
+    : null;
+
+  const tags = [
+    `<title>${escapeHtmlAttr(title)}</title>`,
+    `<meta name="description" content="${escapeHtmlAttr(description)}">`,
+    keywordsAr ? `<meta name="keywords" content="${escapeHtmlAttr(keywordsAr)}">` : "",
+    `<meta name="robots" content="${escapeHtmlAttr(robots)}">`,
+    `<link rel="canonical" href="${escapeHtmlAttr(canonical)}">`,
+    googleVerify ? `<meta name="google-site-verification" content="${escapeHtmlAttr(googleVerify)}">` : "",
+    `<link rel="icon" type="image/jpeg" href="${escapeHtmlAttr(faviconUrl)}">`,
+    `<link rel="shortcut icon" href="${escapeHtmlAttr(faviconUrl)}">`,
+    `<link rel="apple-touch-icon" href="${escapeHtmlAttr(appleUrl)}">`,
+    `<meta property="og:type" content="website">`,
+    `<meta property="og:site_name" content="${escapeHtmlAttr(siteName)}">`,
+    `<meta property="og:url" content="${escapeHtmlAttr(canonical)}">`,
+    `<meta property="og:title" content="${escapeHtmlAttr(ogTitle)}">`,
+    `<meta property="og:description" content="${escapeHtmlAttr(ogDesc)}">`,
+    `<meta property="og:image" content="${escapeHtmlAttr(ogImageUrl)}">`,
+    `<meta property="og:image:alt" content="${escapeHtmlAttr(ogAlt)}">`,
+    fbAppId ? `<meta property="fb:app_id" content="${escapeHtmlAttr(fbAppId)}">` : "",
+    `<meta name="twitter:card" content="${escapeHtmlAttr(twitterCard)}">`,
+    `<meta name="twitter:title" content="${escapeHtmlAttr(ogTitle)}">`,
+    `<meta name="twitter:description" content="${escapeHtmlAttr(ogDesc)}">`,
+    `<meta name="twitter:image" content="${escapeHtmlAttr(ogImageUrl)}">`,
+    schemaObj ? `<script type="application/ld+json">${safeJsonForHtml(schemaObj)}</script>` : "",
+    `<script>window.__SITE_OVERRIDE__=${safeJsonForHtml(siteOverride || null)};</script>`,
+  ]
+    .filter(Boolean)
+    .join("\n");
+
+  return tags;
+}
+
+// ---- Express App ----
 const app = express();
-const PORT = Number(process.env.PORT) || 3000;
-const HOST = "0.0.0.0";
+app.set("trust proxy", true);
+app.use(express.json({ limit: "6mb" }));
 
-const STATIC_ROOT_FILES = new Set([
-  "/styles.css",
-  "/app.js",
-  "/data.js",
-]);
-
+// Static assets under /public and /assets
 app.use("/public", express.static(path.join(__dirname, "public")));
+app.use("/assets", express.static(path.join(__dirname, "public", "assets")));
 app.use(express.static(path.join(__dirname, "public")));
 
-app.get(["/", "/index.html"], (_req, res) => {
-  res.sendFile(path.join(__dirname, "index.html"));
+// ---- Auth API ----
+app.post("/api/auth/login", (req, res) => {
+  const { username, password } = req.body || {};
+  if (typeof username !== "string" || typeof password !== "string" || !username.trim() || !password) {
+    return res.status(400).json({ ok: false, error: "missing_credentials" });
+  }
+  if (!verifyCredentials(username, password)) {
+    return res.status(401).json({ ok: false, error: "invalid_credentials" });
+  }
+  const cleanUser = username.trim();
+  const token = issueAdminToken(cleanUser);
+  return res.json({ ok: true, token, username: cleanUser });
 });
 
-app.get(["/studio", "/studio.html"], (_req, res) => {
+app.get("/api/auth/me", (req, res) => {
+  const token = extractBearerToken(req);
+  const admin = verifyAdminToken(token);
+  if (!admin) {
+    return res.status(401).json({ ok: false, authenticated: false });
+  }
+  return res.json({ ok: true, authenticated: true, username: admin.username });
+});
+
+// ---- Site CMS API ----
+app.get("/api/site", (_req, res) => {
+  const state = readState();
+  res.json({
+    ok: true,
+    override: state.siteOverride,
+    updatedAt: state.updatedAt,
+    updatedBy: state.updatedBy,
+  });
+});
+
+function handleSaveSite(req, res) {
+  const payload = req.body?.data;
+  if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
+    return res.status(400).json({ ok: false, error: "invalid_payload" });
+  }
+  const size = JSON.stringify(payload).length;
+  if (size > 5_000_000) {
+    return res.status(413).json({ ok: false, error: "payload_too_large" });
+  }
+  const state = readState();
+  const nextState = {
+    ...state,
+    siteOverride: payload,
+    updatedAt: new Date().toISOString(),
+    updatedBy: req.admin.username,
+  };
+  if (!writeState(nextState)) {
+    return res.status(500).json({ ok: false, error: "storage_write_failed" });
+  }
+  return res.json({ ok: true, updatedAt: nextState.updatedAt, updatedBy: nextState.updatedBy });
+}
+
+app.put("/api/site", requireAdmin, handleSaveSite);
+app.post("/api/site", requireAdmin, handleSaveSite);
+
+app.delete("/api/site", requireAdmin, (_req, res) => {
+  const state = readState();
+  const nextState = {
+    ...state,
+    siteOverride: null,
+    updatedAt: new Date().toISOString(),
+    updatedBy: null,
+  };
+  writeState(nextState);
+  res.json({ ok: true });
+});
+
+// ---- Consultations API ----
+const ALLOWED_APPS = new Set(["WhatsApp", "Imo", "Botim", "Phone"]);
+
+async function trySendResendEmail(to, booking) {
+  const apiKey = String(process.env.RESEND_API_KEY || "").trim();
+  const from = String(process.env.RESEND_FROM_EMAIL || "").trim() || "Consultations <onboarding@resend.dev>";
+  if (!apiKey || !to) return false;
+
+  const feeLine = booking.first_fee != null ? `${booking.first_fee} ${booking.currency || "EGP"}` : "يُحدد عند التواصل";
+  const textBody = [
+    `طلب حجز استشارة جديد (${booking.id})`,
+    `الاسم: ${booking.name}`,
+    `نوع الاستشارة: ${booking.service_title}`,
+    `قيمة الاستشارة الأولى: ${feeLine}`,
+    `الموعد المفضل للتواصل: ${booking.preferred_date} — ${booking.preferred_time}`,
+    `البريد الإلكتروني: ${booking.email}`,
+    `رقم الهاتف: ${booking.phone}`,
+    `رقم واتساب: ${booking.whatsapp}`,
+    `تطبيق المراسلة المفضل: ${booking.preferred_app}`,
+    `الملاحظات:\n${booking.notes || "—"}`,
+  ].join("\n");
+
+  try {
+    const response = await fetch("https://api.resend.com/emails", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        from,
+        to: [to],
+        reply_to: booking.email,
+        subject: `حجز استشارة: ${booking.service_title} — ${booking.name}`,
+        text: textBody,
+      }),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
+}
+
+app.post("/api/consultations", async (req, res) => {
+  const b = req.body || {};
+  const name = String(b.name || "").trim();
+  const email = String(b.email || "").trim();
+  const phone = String(b.phone || "").trim();
+  const whatsapp = String(b.whatsapp || "").trim();
+  const preferredApp = ALLOWED_APPS.has(b.preferredApp) ? b.preferredApp : "WhatsApp";
+  const serviceSlug = String(b.serviceSlug || "").trim();
+  const serviceTitle = String(b.serviceTitle || "").trim();
+  const preferredDate = String(b.preferredDate || "").trim();
+  const preferredTime = String(b.preferredTime || "").trim();
+  const notes = String(b.notes || "").trim().slice(0, 2500);
+
+  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length < 6 || whatsapp.length < 6 || !serviceSlug || !serviceTitle || !preferredDate) {
+    return res.status(400).json({ ok: false, error: "invalid_booking_fields" });
+  }
+
+  const state = readState();
+  // Resolve fee & recipient email authoritatively from server override when available
+  const configuredServices = Array.isArray(state.siteOverride?.services) ? state.siteOverride.services : null;
+  const matchedService = configuredServices?.find((s) => s.slug === serviceSlug);
+  const resolvedFee =
+    matchedService && typeof matchedService.fee === "number"
+      ? matchedService.fee
+      : typeof b.firstFee === "number" && b.firstFee >= 0
+        ? Math.round(b.firstFee)
+        : null;
+  const resolvedCurrency =
+    (matchedService && matchedService.currency) ||
+    (typeof b.currency === "string" && b.currency.trim() ? b.currency.trim().slice(0, 16) : "EGP");
+  const recipientEmail =
+    (typeof state.siteOverride?.consultationEmail === "string" && state.siteOverride.consultationEmail.trim()) ||
+    (typeof b.fallbackRecipientEmail === "string" && b.fallbackRecipientEmail.trim()) ||
+    "";
+
+  const id = `c-${randomUUID().slice(0, 8)}`;
+  const booking = {
+    id,
+    name: name.slice(0, 140),
+    email: email.slice(0, 180),
+    phone: phone.slice(0, 40),
+    whatsapp: whatsapp.slice(0, 40),
+    preferred_app: preferredApp,
+    service_slug: serviceSlug.slice(0, 100),
+    service_title: serviceTitle.slice(0, 200),
+    first_fee: resolvedFee,
+    currency: resolvedCurrency,
+    preferred_date: preferredDate.slice(0, 40),
+    preferred_time: preferredTime.slice(0, 80),
+    notes,
+    recipient_email: recipientEmail,
+    status: "new",
+    created_at: new Date().toISOString(),
+  };
+
+  const nextState = {
+    ...state,
+    consultations: [booking, ...state.consultations].slice(0, 500),
+  };
+  if (!writeState(nextState)) {
+    return res.status(500).json({ ok: false, error: "storage_write_failed" });
+  }
+
+  const emailSent = await trySendResendEmail(recipientEmail, booking);
+  return res.json({
+    ok: true,
+    id: booking.id,
+    firstFee: booking.first_fee,
+    currency: booking.currency,
+    recipientEmail,
+    emailSent,
+  });
+});
+
+app.get("/api/consultations", requireAdmin, (_req, res) => {
+  const state = readState();
+  res.json({ ok: true, rows: state.consultations });
+});
+
+app.patch("/api/consultations/:id", requireAdmin, (req, res) => {
+  const { id } = req.params;
+  const status = req.body?.status === "reviewed" ? "reviewed" : "new";
+  const state = readState();
+  const idx = state.consultations.findIndex((c) => c.id === id);
+  if (idx === -1) {
+    return res.status(404).json({ ok: false, error: "not_found" });
+  }
+  const updated = [...state.consultations];
+  updated[idx] = { ...updated[idx], status };
+  writeState({ ...state, consultations: updated });
+  return res.json({ ok: true });
+});
+
+app.delete("/api/consultations/:id", requireAdmin, (req, res) => {
+  const { id } = req.params;
+  const state = readState();
+  const filtered = state.consultations.filter((c) => c.id !== id);
+  writeState({ ...state, consultations: filtered });
+  return res.json({ ok: true });
+});
+
+// ---- Dynamic Media Endpoints (for uploaded base64 OG / Icon images) ----
+app.get("/api/og-image", (_req, res) => {
+  const state = readState();
+  const ogSrc = state.siteOverride?.brand?.ogImage;
+  const decoded = decodeDataUrl(ogSrc);
+  if (decoded) {
+    res.setHeader("Content-Type", decoded.mime);
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.send(decoded.buffer);
+  }
+  const fallbackFile = path.join(__dirname, "public", "dr-mousa-share-card.jpg");
+  if (fs.existsSync(fallbackFile)) {
+    return res.sendFile(fallbackFile);
+  }
+  return res.status(404).end();
+});
+
+app.get("/api/site-icon", (req, res) => {
+  const state = readState();
+  const kind = req.query.kind === "apple" ? "appleTouchIcon" : "favicon";
+  const iconSrc = state.siteOverride?.brand?.[kind] || state.siteOverride?.brand?.favicon;
+  const decoded = decodeDataUrl(iconSrc);
+  if (decoded) {
+    res.setHeader("Content-Type", decoded.mime);
+    res.setHeader("Cache-Control", "public, max-age=300");
+    return res.send(decoded.buffer);
+  }
+  const defaultIcon = path.join(__dirname, "public", "assets", "aistudio", "icon_76793ea4.jpg");
+  if (fs.existsSync(defaultIcon)) {
+    return res.sendFile(defaultIcon);
+  }
+  return res.status(404).end();
+});
+
+// ---- Dynamic SEO files ----
+app.get("/robots.txt", (req, res) => {
+  const state = readState();
+  const origin = resolveOrigin(req, state.siteOverride?.seo?.canonicalUrl);
+  const robots = state.siteOverride?.seo?.robots || "index, follow";
+  const disallowAll = robots.startsWith("noindex");
+  const lines = [
+    "User-agent: *",
+    disallowAll ? "Disallow: /" : "Allow: /",
+    "Disallow: /studio",
+    "Disallow: /login",
+    "Disallow: /api/",
+    `Sitemap: ${origin}/sitemap.xml`,
+  ];
+  res.setHeader("Content-Type", "text/plain; charset=utf-8");
+  res.send(lines.join("\n"));
+});
+
+app.get("/sitemap.xml", (req, res) => {
+  const state = readState();
+  const origin = resolveOrigin(req, state.siteOverride?.seo?.canonicalUrl);
+  const lastmod = (state.updatedAt || new Date().toISOString()).slice(0, 10);
+  const xml = `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>${escapeHtmlAttr(origin)}/</loc>
+    <lastmod>${escapeHtmlAttr(lastmod)}</lastmod>
+    <changefreq>weekly</changefreq>
+    <priority>1.0</priority>
+  </url>
+</urlset>`;
+  res.setHeader("Content-Type", "application/xml; charset=utf-8");
+  res.send(xml);
+});
+
+// ---- HTML Pages ----
+app.get(["/", "/index.html"], (req, res) => {
+  const state = readState();
+  let html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  const injection = buildHeadInjection(req, state.siteOverride);
+  html = html.replace(/<!--\s*SEO_HEAD_START\s*-->[\s\S]*?<!--\s*SEO_HEAD_END\s*-->/, injection);
+  res.setHeader("Content-Type", "text/html; charset=utf-8");
+  res.setHeader("Cache-Control", "no-store");
+  res.send(html);
+});
+
+app.get(["/studio", "/studio.html", "/login", "/login.html"], (_req, res) => {
+  res.setHeader("Cache-Control", "no-store");
   res.sendFile(path.join(__dirname, "studio.html"));
 });
 
-app.get(Array.from(STATIC_ROOT_FILES), (req, res) => {
+const PUBLIC_ROOT_FILES = new Set(["/styles.css", "/app.js", "/data.js", "/studio.css", "/studio.js"]);
+app.get(Array.from(PUBLIC_ROOT_FILES), (req, res) => {
   res.sendFile(path.join(__dirname, req.path.slice(1)));
 });
 
-app.use((_req, res) => {
-  res.status(404).sendFile(path.join(__dirname, "index.html"));
+app.use((req, res) => {
+  if (req.path.startsWith("/api/")) {
+    return res.status(404).json({ ok: false, error: "not_found" });
+  }
+  const state = readState();
+  let html = fs.readFileSync(path.join(__dirname, "index.html"), "utf8");
+  const injection = buildHeadInjection(req, state.siteOverride);
+  html = html.replace(/<!--\s*SEO_HEAD_START\s*-->[\s\S]*?<!--\s*SEO_HEAD_END\s*-->/, injection);
+  res.status(404).setHeader("Content-Type", "text/html; charset=utf-8").send(html);
 });
 
-app.listen(PORT, HOST, () => {
-  console.log(`Static archive server listening on http://${HOST}:${PORT}`);
-});
+const PORT = Number(process.env.PORT) || 3000;
+const HOST = "0.0.0.0";
+
+if (process.env.VERCEL !== "1") {
+  app.listen(PORT, HOST, () => {
+    console.log(`Archive & CMS server listening on http://${HOST}:${PORT}`);
+  });
+}
+
+export default app;

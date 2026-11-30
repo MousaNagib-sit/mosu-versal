@@ -3,8 +3,18 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- SEO_HEAD_START -->
 <title>الدكتور موسى نجيب موسى | قاص وروائي وباحث في الخدمة الاجتماعية</title>
 <meta name="description" content="الموقع والأرشيف الرسمي للدكتور موسى نجيب موسى: السيرة الذاتية، المؤلفات والكتب، المقالات، المؤتمرات، وحجز الاستشارات الأسرية والتأهيلية.">
+<link rel="icon" type="image/jpeg" href="/public/assets/aistudio/icon_76793ea4.jpg">
+<link rel="shortcut icon" href="/public/assets/aistudio/icon_76793ea4.jpg">
+<link rel="apple-touch-icon" href="/public/assets/aistudio/icon_76793ea4.jpg">
+<meta property="og:type" content="website">
+<meta property="og:title" content="موسى نجيب موسى — قاص وروائي وباحث في الخدمة الاجتماعية">
+<meta property="og:description" content="الأرشيف الرسمي للمؤلفات والروايات والمقالات والمؤتمرات وحجز الاستشارات الأسرية والتأهيلية.">
+<meta property="og:image" content="/public/dr-mousa-share-card.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<!-- SEO_HEAD_END -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;800&display=swap" rel="stylesheet">
@@ -14,18 +24,20 @@
 <div class="layout">
   <aside class="sidebar">
     <span class="badge" id="side-badge">أرشيف أدبي</span>
-    <div>
-      <h2 id="side-name">موسى نجيب موسى</h2>
-      <p class="tagline" id="side-tagline">قاص · روائي · خدمة اجتماعية</p>
+    <div class="side-brand">
+      <img class="side-logo hidden" id="side-logo" src="/public/assets/aistudio/icon_76793ea4.jpg" alt="شعار الموقع">
+      <div>
+        <h2 id="side-name">موسى نجيب موسى</h2>
+        <p class="tagline" id="side-tagline">قاص · روائي · خدمة اجتماعية</p>
+      </div>
     </div>
     <nav class="nav" id="main-nav" aria-label="Main"></nav>
     <div class="spacer"></div>
-    <button class="pill pill-quiet" id="studio-btn" type="button">✎ <span id="studio-label">استوديو التحرير</span></button>
-    <p class="tagline hidden" id="studio-note"></p>
   </aside>
 
   <div class="main">
     <header class="topbar">
+      <img class="top-logo hidden" id="top-logo" src="/public/assets/aistudio/icon_76793ea4.jpg" alt="">
       <span class="site-label" id="site-label">موقع الدكتور موسى نجيب موسى</span>
       <button class="pill pill-quiet" id="index-btn" type="button">⌕ <span id="index-label">فهرس</span></button>
       <button class="pill lang-btn" id="lang-btn" type="button">EN</button>
@@ -37,37 +49,45 @@
         <div class="ask-results" id="index-results"></div>
       </div>
 
-      <section id="home">
-        <div class="hero">
-          <div>
-            <div class="chips" id="hero-chips"></div>
-            <h1 id="hero-name">موسى نجيب موسى</h1>
-            <p class="intro" id="hero-intro"></p>
-            <div class="actions">
-              <a class="pill pill-primary" href="#works" data-nav-label="works">المؤلفات</a>
-              <a class="pill pill-sage" href="#ask" data-nav-label="ask">اسال الأرشيف</a>
-              <a class="pill pill-quiet" href="#about" data-nav-label="about">السيرة</a>
+      <div id="sections-root">
+        <section id="home" data-section-id="hero">
+          <div class="hero">
+            <div>
+              <div class="chips" id="hero-chips"></div>
+              <h1 id="hero-name">موسى نجيب موسى</h1>
+              <p class="intro" id="hero-intro"></p>
+              <div class="actions">
+                <a class="pill pill-primary" href="#works" data-nav-label="works">المؤلفات</a>
+                <a class="pill pill-sage" href="#ask" data-nav-label="ask">اسال الأرشيف</a>
+                <a class="pill pill-quiet" href="#about" data-nav-label="about">السيرة</a>
+              </div>
+              <div class="stats" id="hero-stats"></div>
             </div>
-            <div class="stats" id="hero-stats"></div>
-          </div>
-          <div class="portrait">
-            <img class="hero-img" id="hero-portrait" src="/public/portraits/portrait.jpg" alt="الدكتور موسى نجيب موسى">
-            <span class="p-badge" id="portrait-badge"></span>
-            <div class="p-card">
-              <div class="s" id="portrait-kicker"></div>
-              <div class="t" id="portrait-title"></div>
-              <div class="s" id="portrait-subtitle" style="color:var(--muted)"></div>
+            <div class="portrait" id="hero-carousel">
+              <div class="hero-slides" id="hero-slides">
+                <div class="hero-slide is-active">
+                  <img class="hero-img" src="/public/portraits/portrait.jpg" alt="الدكتور موسى نجيب موسى">
+                </div>
+              </div>
+              <div class="hero-overlay-wrap" id="hero-overlay-wrap">
+                <div class="p-card hero-overlay-card" id="hero-overlay-card">
+                  <div class="s" id="portrait-badge"></div>
+                  <div class="t" id="portrait-title"></div>
+                  <div class="sub" id="portrait-subtitle"></div>
+                </div>
+              </div>
+              <div class="hero-dots" id="hero-dots" aria-label="اختيار صورة الهيرو"></div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section id="about"></section>
-      <section id="works"></section>
-      <section id="articles"></section>
-      <section id="gatherings"></section>
-      <section id="consult"></section>
-      <section id="ask"></section>
+        <section id="about" data-section-id="about"></section>
+        <section id="works" data-section-id="works"></section>
+        <section id="articles" data-section-id="articles"></section>
+        <section id="gatherings" data-section-id="gatherings"></section>
+        <section id="consult" data-section-id="consult"></section>
+        <section id="ask" data-section-id="ask"></section>
+      </div>
     </div>
 
     <footer id="site-footer"></footer>
