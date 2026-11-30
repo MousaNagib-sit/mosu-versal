@@ -4,7 +4,7 @@ window.ARCHIVE = {
   person: {
     name: { ar: "موسى نجيب موسى", en: "Moussa Naguib Moussa" },
     fullName: { ar: "موسى نجيب موسى معوض", en: "Moussa Naguib Moussa Moawad" },
-    tagline: { ar: "قاص · روائي · خدمة اجتماعية — أرشيف محدّث", en: "Fiction · social work" },
+    tagline: { ar: "قاص · روائي · خدمة اجتماعية", en: "Fiction · social work" },
     intro: {
       ar: "قاص وروائي مصري، وباحث في الخدمة الاجتماعية. يكتب القصة منذ مطلع التسعينيات، ويشتغل على الطفولة والأسرة والتأهيل، من مطاي في المنيا إلى قوائم النشر العربية.",
       en: "An Egyptian storyteller, novelist, and social-work scholar. He has written fiction since the early 1990s, and works on childhood, family, and rehabilitation — from Matay in Minya into Arabic publishing lists."
