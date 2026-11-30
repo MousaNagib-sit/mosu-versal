@@ -121,14 +121,14 @@ window.ARCHIVE = {
     { id: "research", title: { ar: "بحوث ورسائل", en: "Research" } }
   ],
   works: [
-    { slug: "hikayat-al-zaman", year: 1994, category: "stories", featured: true, title: { ar: "حكايات الزمن البريء", en: "Tales of Innocent Time" }, publisher: { ar: "الجمعية المصرية لرعاية المواهب، القاهرة", en: "Egyptian Association for the Care of Talents, Cairo" }, blurb: { ar: "أول مجموعة قصصية منشورة، بعد فوزه بمسابقة الجمعية نفسها في العام ذاته.", en: "His first published story collection, the same year he won the association's short-story prize." } },
-    { slug: "ajnihat-al-buh", year: 2000, category: "stories", title: { ar: "أجنحة البوح", en: "Wings of Confession" }, publisher: { ar: "سلسلة كتاب الجيل الجديد، القاهرة", en: "New Generation Book series, Cairo" }, blurb: { ar: "مجموعة قصصية مشتركة ضمن سلسلة جماعة الجيل الجديد.", en: "A shared story collection in the New Generation group series." } },
-    { slug: "yaktubun-al-nahr", year: 2001, category: "stories", title: { ar: "إنهم يكتبون النهر", en: "They Write the River" }, publisher: { ar: "سلسلة كتاب عكاظ، نادي أدب مطاي", en: "Okaz Book series, Matay Literary Club" }, blurb: { ar: "كتاب مشترك صدر عن نادي أدب مطاي في المنيا.", en: "A shared book issued by the Matay literary club in Minya." } },
-    { slug: "wahdi-ahtafi", year: 2001, category: "stories", title: { ar: "وحدي أحتفي بمماتي", en: "I Celebrate My Death Alone" }, publisher: { ar: "سلسلة كتاب نفرتيتي، فرع ثقافة المنيا", en: "Nefertiti Book series, Minya Culture branch" }, blurb: { ar: "مجموعة قصصية صدرت عن فرع ثقافة المنيا.", en: "A story collection published by the Minya culture branch." } },
-    { slug: "al-samaka", year: 2005, category: "stories", featured: true, title: { ar: "السمكة الحائرة", en: "The Perplexed Fish" }, publisher: { ar: "قصور الثقافة، القاهرة 2005 — ثم اتحاد الكتاب العرب، دمشق", en: "Culture Palaces, Cairo 2005 — then the Arab Writers Union, Damascus" }, blurb: { ar: "من أعماله التي تنقلت بين طبعة مصرية وطبعة ثانية عن اتحاد الكتاب العرب في دمشق.", en: "A book that moved from an Egyptian edition to a second edition by the Arab Writers Union in Damascus." } },
-    { slug: "sidi-al-marakibi", year: 2006, category: "stories", title: { ar: "مولد سيدي المراكبي", en: "The Mawlid of Sidi al-Marakibi" }, publisher: { ar: "كتاب الفائزون، مؤسسة أخبار اليوم", en: "The Winners series, Akhbar al-Youm" }, blurb: { ar: "صدر ضمن سلسلة الفائزين في مسابقة مؤسسة أخبار اليوم.", en: "Published in the winners' series of the Akhbar al-Youm competition." } },
-    { slug: "kitab-al-janubi", year: 2006, category: "stories", title: { ar: "كتاب الجنوبي", en: "The Southerner's Book" }, publisher: { ar: "فرع ثقافة المنيا", en: "Minya Culture branch" }, blurb: { ar: "إصدار عن فرع ثقافة المنيا.", en: "An edition from the Minya culture branch." } },
-    { slug: "qalb-al-tahira", year: 2008, category: "narrative", featured: true, title: { ar: "قلب الطاهرة", en: "Heart of the Pure" }, publisher: { ar: "دار العين، القاهرة", en: "Dar al-Ayn, Cairo" }, blurb: { ar: "كتاب سردي صدر عن دار العين بعد مجموعاته القصصية الأولى.", en: "A narrative book from Dar al-Ayn, after his early story collections." } },
+    { slug: "hikayat-al-zaman", year: 1994, category: "stories", featured: true, onHome: true, title: { ar: "حكايات الزمن البريء", en: "Tales of Innocent Time" }, publisher: { ar: "الجمعية المصرية لرعاية المواهب، القاهرة", en: "Egyptian Association for the Care of Talents, Cairo" }, blurb: { ar: "أول مجموعة قصصية منشورة، بعد فوزه بمسابقة الجمعية نفسها في العام ذاته.", en: "His first published story collection, the same year he won the association's short-story prize." } },
+    { slug: "ajnihat-al-buh", year: 2000, category: "stories", onHome: true, title: { ar: "أجنحة البوح", en: "Wings of Confession" }, publisher: { ar: "سلسلة كتاب الجيل الجديد، القاهرة", en: "New Generation Book series, Cairo" }, blurb: { ar: "مجموعة قصصية مشتركة ضمن سلسلة جماعة الجيل الجديد.", en: "A shared story collection in the New Generation group series." } },
+    { slug: "yaktubun-al-nahr", year: 2001, category: "stories", onHome: true, title: { ar: "إنهم يكتبون النهر", en: "They Write the River" }, publisher: { ar: "سلسلة كتاب عكاظ، نادي أدب مطاي", en: "Okaz Book series, Matay Literary Club" }, blurb: { ar: "كتاب مشترك صدر عن نادي أدب مطاي في المنيا.", en: "A shared book issued by the Matay literary club in Minya." } },
+    { slug: "wahdi-ahtafi", year: 2001, category: "stories", onHome: true, title: { ar: "وحدي أحتفي بمماتي", en: "I Celebrate My Death Alone" }, publisher: { ar: "سلسلة كتاب نفرتيتي، فرع ثقافة المنيا", en: "Nefertiti Book series, Minya Culture branch" }, blurb: { ar: "مجموعة قصصية صدرت عن فرع ثقافة المنيا.", en: "A story collection published by the Minya culture branch." } },
+    { slug: "al-samaka", year: 2005, category: "stories", featured: true, onHome: true, title: { ar: "السمكة الحائرة", en: "The Perplexed Fish" }, publisher: { ar: "قصور الثقافة، القاهرة 2005 — ثم اتحاد الكتاب العرب، دمشق", en: "Culture Palaces, Cairo 2005 — then the Arab Writers Union, Damascus" }, blurb: { ar: "من أعماله التي تنقلت بين طبعة مصرية وطبعة ثانية عن اتحاد الكتاب العرب في دمشق.", en: "A book that moved from an Egyptian edition to a second edition by the Arab Writers Union in Damascus." } },
+    { slug: "sidi-al-marakibi", year: 2006, category: "stories", onHome: true, title: { ar: "مولد سيدي المراكبي", en: "The Mawlid of Sidi al-Marakibi" }, publisher: { ar: "كتاب الفائزون، مؤسسة أخبار اليوم", en: "The Winners series, Akhbar al-Youm" }, blurb: { ar: "صدر ضمن سلسلة الفائزين في مسابقة مؤسسة أخبار اليوم.", en: "Published in the winners' series of the Akhbar al-Youm competition." } },
+    { slug: "kitab-al-janubi", year: 2006, category: "stories", onHome: true, title: { ar: "كتاب الجنوبي", en: "The Southerner's Book" }, publisher: { ar: "فرع ثقافة المنيا", en: "Minya Culture branch" }, blurb: { ar: "إصدار عن فرع ثقافة المنيا.", en: "An edition from the Minya culture branch." } },
+    { slug: "qalb-al-tahira", year: 2008, category: "narrative", featured: true, onHome: true, title: { ar: "قلب الطاهرة", en: "Heart of the Pure" }, publisher: { ar: "دار العين، القاهرة", en: "Dar al-Ayn, Cairo" }, blurb: { ar: "كتاب سردي صدر عن دار العين بعد مجموعاته القصصية الأولى.", en: "A narrative book from Dar al-Ayn, after his early story collections." } },
     { slug: "lahm-al-banat", cover: "/public/covers/lahm-al-banat.jpg", year: 2010, category: "narrative", title: { ar: "لحم البنات", en: "Lahmat al-Banat" }, publisher: { ar: "دار مير، الإسكندرية", en: "Dar Mir, Alexandria" }, blurb: { ar: "عمل سردي صدر في الإسكندرية عام 2010.", en: "A narrative work published in Alexandria in 2010." } },
     { slug: "shahd-al-ghawaya", year: 2010, category: "narrative", title: { ar: "شهد الغواية", en: "The Honey of Temptation" }, publisher: { ar: "نشر أدبي، 2010", en: "Literary publication, 2010" }, blurb: { ar: "يُدرج ضمن أعماله السردية المنشورة عام 2010.", en: "Listed among his narrative books published in 2010." } },
     { slug: "hur-malak", year: 2010, category: "narrative", title: { ar: "حور ملاك", en: "Hoor Malak" }, publisher: { ar: "دار الكلمة نغم، القاهرة", en: "Dar al-Kalima Nagham, Cairo" }, blurb: { ar: "كتاب صدر عن دار الكلمة نغم في القاهرة.", en: "Published by Dar al-Kalima Nagham in Cairo." } },
@@ -236,21 +236,22 @@ window.ARCHIVE = {
     ]
   },
   ask: {
-    badge: { ar: "مساعد الأرشيف", en: "Archive assistant" },
-    title: { ar: "اسأل الأرشيف", en: "Ask the archive" },
+    badge: { ar: "اسأل الـ AI", en: "Ask AI" },
+    title: { ar: "اسأل الـ AI", en: "Ask AI" },
     subtitle: {
       ar: "يجيب من السيرة والمؤلفات الموثقة في هذا الموقع فقط. لا يتقمص صوت الكاتب، ولا يخترع اقتباسات.",
       en: "It answers only from the life and titles documented on this site. It does not impersonate the writer or invent quotations."
     },
     prompts: {
-      ar: ["ما مجالات كتابة الدكتور موسى نجيب موسى؟", "ما رسالة الدكتوراه؟", "اذكر كتباً للأطفال وردت في الأرشيف.", "ما صلة مطاي بسيرته؟"],
-      en: ["What does Dr. Moussa Naguib Moussa write about?", "What was the doctoral thesis?", "Name children's books listed in the archive.", "How does Matay figure in his life?"]
+      ar: ["ما مجالات كتابة الدكتور موسى نجيب موسى؟", "ما رسالة الدكتوراه؟", "اذكر كتباً للأطفال وردت في الموقع.", "ما صلة مطاي بسيرته؟"],
+      en: ["What does Dr. Moussa Naguib Moussa write about?", "What was the doctoral thesis?", "Name children's books listed on the site.", "How does Matay figure in his life?"]
     }
   },
   ui: {
     siteLabel: { ar: "موقع الدكتور موسى نجيب موسى", en: "Dr. Moussa Naguib Moussa" },
-    badge: { ar: "أرشيف أدبي", en: "A literary archive" },
+    badge: { ar: "موقع أدبي", en: "Literary Site" },
     index: { ar: "فهرس", en: "Index" },
+    searchShort: { ar: "بحث", en: "Search" },
     studio: { ar: "استوديو التحرير", en: "Editing studio" },
     nav: {
       home: { ar: "البداية", en: "Home" },
@@ -259,22 +260,24 @@ window.ARCHIVE = {
       articles: { ar: "مقالات", en: "Articles" },
       gatherings: { ar: "مؤتمرات", en: "Conferences" },
       consult: { ar: "استشارات", en: "Consultations" },
-      ask: { ar: "اسال الأرشيف", en: "Ask the archive" }
+      ask: { ar: "اسأل الـ AI", en: "Ask AI" }
     },
     all: { ar: "الكل", en: "All" },
     featured: { ar: "مختارات", en: "Featured" },
     readMore: { ar: "اقرأ المادة", en: "Read" },
     original: { ar: "النص الأصلي", en: "Original" },
+    downloadBook: { ar: "تحميل الكتاب", en: "Download book" },
+    downloadPdf: { ar: "تحميل نسخة PDF", en: "Download PDF" },
     awards: { ar: "الجوائز", en: "Awards" },
     education: { ar: "المؤهلات", en: "Education" },
     roles: { ar: "أدوار وعضويات", en: "Roles & memberships" },
     firstFee: { ar: "أول استشارة", en: "First consultation" },
     currency: { ar: "ج.م", en: "EGP" },
     bookNote: { ar: "الحجز من الاستوديو في النسخة القادمة — هذه الصفحة تعريفية بالخدمات ورسوم أول استشارة.", en: "Booking opens with the studio in the next version — this page introduces the services and first-consultation fees." },
-    askPlaceholder: { ar: "اسأل عن مؤلف، مقالة، جائزة، أو محطة في السيرة…", en: "Ask about a book, an article, an award, or a moment in the life…" },
-    askButton: { ar: "اسأل", en: "Ask" },
-    askNoResult: { ar: "هذه المعلومة غير موجودة في الأرشيف الموثق هنا.", en: "That information is not in the archive documented here." },
-    askResults: { ar: "نتائج من الأرشيف", en: "Results from the archive" },
+    askPlaceholder: { ar: "اسأل AI عن مؤلف، مقالة، جائزة، أو محطة في السيرة…", en: "Ask AI about a book, an article, an award, or a moment in the life…" },
+    askButton: { ar: "اسأل الـ AI", en: "Ask AI" },
+    askNoResult: { ar: "هذه المعلومة غير موجودة في البيانات الموثقة هنا.", en: "That information is not in the data documented here." },
+    askResults: { ar: "نتائج اسأل الـ AI", en: "Ask AI results" },
     searchPlaceholder: { ar: "ابحث في الفهرس: عنوان، سنة، موضوع…", en: "Search the index: title, year, topic…" },
     searchNoResult: { ar: "لا نتائج مطابقة في الفهرس.", en: "No matching results in the index." },
     moreWorks: { ar: "المزيد", en: "More" },
@@ -336,7 +339,7 @@ window.ARCHIVE = {
   },
   brand: {
     siteName: { ar: "موسى نجيب موسى", en: "Moussa Naguib Moussa" },
-    siteBadge: { ar: "أرشيف أدبي", en: "A literary archive" },
+    siteBadge: { ar: "موقع أدبي", en: "Literary Site" },
     siteTagline: { ar: "قاص · روائي · خدمة اجتماعية", en: "Fiction · social work" },
     headerLabel: { ar: "موقع الدكتور موسى نجيب موسى", en: "Dr. Moussa Naguib Moussa" },
     footerNote: {
@@ -451,7 +454,14 @@ window.mergeArchiveOverride = function mergeArchiveOverride(base, ov) {
   if (typeof ov.gatheringsImage === "string") out.gatheringsImage = ov.gatheringsImage;
   if (ov.gatheringsImageFrame) out.gatheringsImageFrame = ov.gatheringsImageFrame;
   if (typeof ov.showGatheringsImage === "boolean") out.showGatheringsImage = ov.showGatheringsImage;
-  if (Array.isArray(ov.works)) out.works = ov.works;
+  if (Array.isArray(ov.works)) {
+    var hasOnHomeFlag = ov.works.some(function (w) { return typeof w.onHome === "boolean"; });
+    out.works = hasOnHomeFlag
+      ? ov.works
+      : ov.works.map(function (w, idx) {
+          return Object.assign({}, w, { onHome: idx < (out.homeWorksLimit || 8) });
+        });
+  }
   if (Array.isArray(ov.articles)) out.articles = ov.articles;
   if (Array.isArray(ov.gatherings)) out.gatherings = ov.gatherings;
   if (Array.isArray(ov.services)) out.services = ov.services;

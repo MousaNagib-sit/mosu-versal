@@ -23,7 +23,7 @@
 <body>
 <div class="layout">
   <aside class="sidebar">
-    <span class="badge" id="side-badge">أرشيف أدبي</span>
+    <span class="badge" id="side-badge">موقع أدبي</span>
     <div class="side-brand">
       <img class="side-logo hidden" id="side-logo" src="/public/assets/aistudio/icon_76793ea4.jpg" alt="شعار الموقع">
       <div>
@@ -37,18 +37,19 @@
 
   <div class="main">
     <header class="topbar">
+      <span class="badge mobile-only" id="top-badge">موقع أدبي</span>
       <img class="top-logo hidden" id="top-logo" src="/public/assets/aistudio/icon_76793ea4.jpg" alt="">
       <span class="site-label" id="site-label">موقع الدكتور موسى نجيب موسى</span>
-      <button class="pill pill-quiet" id="index-btn" type="button">⌕ <span id="index-label">فهرس</span></button>
-      <button class="pill lang-btn" id="lang-btn" type="button">EN</button>
+      <button class="pill pill-quiet index-btn" id="index-btn" type="button" aria-label="بحث">⌕ <span id="index-label">بحث</span></button>
+      <button class="pill lang-btn" id="lang-btn" type="button" aria-label="تبديل اللغة"><svg class="lang-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><path d="M2 12h20"></path><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg><span id="lang-label">EN</span></button>
     </header>
 
-    <div class="content">
-      <div class="card index-panel hidden" id="index-panel">
-        <input class="field" id="index-input" type="search">
-        <div class="ask-results" id="index-results"></div>
-      </div>
+    <div class="card index-panel hidden" id="index-panel">
+      <input class="field" id="index-input" type="search">
+      <div class="ask-results" id="index-results"></div>
+    </div>
 
+    <div class="content">
       <div id="sections-root">
         <section id="home" data-section-id="hero">
           <div class="hero">
@@ -58,7 +59,7 @@
               <p class="intro" id="hero-intro"></p>
               <div class="actions">
                 <a class="pill pill-primary" href="#works" data-nav-label="works">المؤلفات</a>
-                <a class="pill pill-sage" href="#ask" data-nav-label="ask">اسال الأرشيف</a>
+                <a class="pill pill-sage" href="#ask" data-nav-label="ask">اسأل الـ AI</a>
                 <a class="pill pill-quiet" href="#about" data-nav-label="about">السيرة</a>
               </div>
               <div class="stats" id="hero-stats"></div>

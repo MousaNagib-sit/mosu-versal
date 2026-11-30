@@ -188,16 +188,22 @@
     applyThemeAndBrand();
 
     var b = A.brand || {};
-    el("side-badge").textContent = t(b.siteBadge || A.ui.badge);
+    var badgeTxt = t(b.siteBadge || A.ui.badge);
+    el("side-badge").textContent = badgeTxt;
+    if (el("top-badge")) el("top-badge").textContent = badgeTxt;
     el("side-name").textContent = t(b.siteName || A.person.name);
     el("side-tagline").textContent = t(b.siteTagline || A.person.tagline);
     el("site-label").textContent = t(b.headerLabel || A.ui.siteLabel);
-    el("index-label").textContent = t(A.ui.index);
-    el("lang-btn").textContent = lang === "ar" ? "EN" : "عربي";
+    el("index-label").textContent = t(A.ui.searchShort) || (lang === "ar" ? "بحث" : "Search");
+    if (el("lang-label")) {
+      el("lang-label").textContent = lang === "ar" ? "EN" : "عربي";
+    } else {
+      el("lang-btn").textContent = lang === "ar" ? "EN" : "عربي";
+    }
     el("index-input").placeholder = t(A.ui.searchPlaceholder);
 
     var ordered = getOrderedSections().filter(function (s) {
-      return s.visible !== false;
+      return s.visible !== false && s.id !== "ask";
     });
     el("main-nav").innerHTML = ordered
       .map(function (s) {
@@ -442,9 +448,19 @@
   }
 
   function workCard(w) {
-    var extHref = safeUrl(w.href);
-    var link = extHref
-      ? '<p><a href="' + esc(extHref) + '" target="_blank" rel="noopener">' + esc(t(A.ui.original)) + "</a></p>"
+    var dlHref = safeUrl(w.downloadUrl || w.href);
+    var isPdf = dlHref && (dlHref.indexOf("/uploads/pdfs/") !== -1 || /\.pdf(\?|$)/i.test(dlHref));
+    var dlLabel = isPdf
+      ? t(A.ui.downloadPdf) || (lang === "ar" ? "تحميل نسخة PDF" : "Download PDF")
+      : t(A.ui.downloadBook) || (lang === "ar" ? "تحميل الكتاب" : "Download book");
+    var link = dlHref
+      ? '<p><a class="pill pill-quiet work-dl" href="' +
+        esc(dlHref) +
+        '"' +
+        (isPdf ? ' download="' + esc(w.pdfName || (w.slug || "book") + ".pdf") + '"' : ' target="_blank" rel="noopener"') +
+        ">⬇ " +
+        esc(dlLabel) +
+        "</a></p>"
       : "";
     var coverSrc = safeUrl(w.cover);
     var cover = coverSrc
@@ -494,17 +510,35 @@
       })
       .join("");
 
-    var allFiltered = (A.works || []).filter(function (w) {
-      return workFilter === "all" || w.category === workFilter;
+    var allWorks = A.works || [];
+    var hasOnHomeFlag = allWorks.some(function (w) {
+      return typeof w.onHome === "boolean";
     });
+    var visibleList = [];
+    var hasMore = false;
+    var remaining = 0;
 
-    var limit = typeof A.homeWorksLimit === "number" && A.homeWorksLimit >= 1 ? A.homeWorksLimit : allFiltered.length;
-    var hasMore = allFiltered.length > limit;
-    var visibleList = !hasMore || worksExpanded ? allFiltered : allFiltered.slice(0, limit);
+    if (workFilter === "all") {
+      var homeWorks = hasOnHomeFlag
+        ? allWorks.filter(function (w) { return w.onHome === true; })
+        : allWorks.slice(0, typeof A.homeWorksLimit === "number" ? A.homeWorksLimit : 8);
+      var otherWorks = hasOnHomeFlag
+        ? allWorks.filter(function (w) { return w.onHome !== true; })
+        : allWorks.slice(homeWorks.length);
+
+      hasMore = otherWorks.length > 0;
+      remaining = otherWorks.length;
+      visibleList = !hasMore || worksExpanded ? homeWorks.concat(otherWorks) : homeWorks;
+    } else {
+      visibleList = allWorks
+        .filter(function (w) { return w.category === workFilter; })
+        .sort(function (a, b) {
+          return (b.onHome ? 1 : 0) - (a.onHome ? 1 : 0);
+        });
+    }
 
     var moreBtnHtml = "";
     if (hasMore) {
-      var remaining = allFiltered.length - limit;
       var moreLabel = worksExpanded
         ? t(A.ui.lessWorks) || (lang === "ar" ? "عرض أقل" : "Show less")
         : (t(A.ui.moreWorks) || (lang === "ar" ? "المزيد" : "More")) + " (" + remaining + ")";
@@ -515,7 +549,7 @@
     }
 
     el("works").innerHTML =
-      sectionHead(t(A.ui.nav.works), t(A.ui.nav.works) + " (" + (A.works || []).length + ")", "") +
+      sectionHead(t(A.ui.nav.works), t(A.ui.nav.works) + " (" + allWorks.length + ")", "") +
       '<div class="filters">' +
       chips +
       '</div><div class="grid works">' +

@@ -429,10 +429,100 @@
 
 .tabular { font-variant-numeric: tabular-nums; }
 
+/* ---- Two-Zone Works Drag & Drop ---- */
+.dnd-zones {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1rem;
+  align-items: start;
+}
+.drop-zone {
+  border-radius: 1.15rem;
+  border: 2px dashed var(--line);
+  background: var(--canvas);
+  padding: 0.9rem;
+  display: grid;
+  gap: 0.6rem;
+  min-height: 240px;
+  max-height: 460px;
+  overflow-y: auto;
+  align-content: start;
+  transition: border-color 150ms ease, background-color 150ms ease;
+}
+.drop-zone.is-home-zone {
+  border-color: color-mix(in srgb, var(--umber) 45%, var(--line));
+  background: color-mix(in srgb, var(--umber) 4%, var(--canvas));
+}
+.drop-zone.is-drag-over {
+  border-color: var(--sage);
+  background: color-mix(in srgb, var(--sage) 10%, var(--canvas));
+}
+.drop-zone-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding-bottom: 0.55rem;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: inherit;
+  z-index: 2;
+}
+.work-dnd-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.6rem 0.75rem;
+  border-radius: 0.85rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  cursor: grab;
+  transition: border-color 150ms ease, transform 120ms ease, opacity 120ms ease;
+}
+.work-dnd-item:hover {
+  border-color: var(--umber);
+}
+.work-dnd-item.is-selected {
+  border-color: var(--umber);
+  box-shadow: 0 0 0 1px var(--umber);
+}
+.work-dnd-item.is-dragging {
+  opacity: 0.5;
+}
+.work-dnd-item.is-drop-target {
+  border-top: 3px solid var(--sage);
+}
+.work-dnd-title {
+  display: grid;
+  gap: 0.1rem;
+  min-width: 0;
+  flex: 1;
+}
+.work-dnd-title strong {
+  font-size: 0.86rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.work-dnd-title span {
+  font-size: 0.74rem;
+  color: var(--muted);
+}
+.pdf-upload-box {
+  border-radius: 1rem;
+  border: 1px solid var(--line);
+  background: var(--paper);
+  padding: 0.85rem;
+  display: grid;
+  gap: 0.6rem;
+}
+
 @media (max-width: 900px) {
   .studio-shell { grid-template-columns: 1fr; }
   .studio-sidebar { position: static; height: auto; }
   .studio-nav { flex-direction: row; flex-wrap: wrap; }
   .studio-tab { width: auto; }
-  .grid-2, .grid-3 { grid-template-columns: 1fr; }
+  .grid-2, .grid-3, .dnd-zones { grid-template-columns: 1fr; }
 }

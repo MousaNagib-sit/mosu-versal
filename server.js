@@ -136,6 +136,43 @@ function writeState(nextState) {
   return false;
 }
 
+// ---- Uploads Layer (storage/uploads with /tmp fallback) ----
+const PRIMARY_UPLOADS_DIR = path.join(__dirname, "storage", "uploads");
+const FALLBACK_UPLOADS_DIR = "/tmp/mosu-uploads";
+
+function writeUploadAtomic(kind, safeFilename, buffer) {
+  const safeKind = kind === "pdfs" ? "pdfs" : "images";
+  for (const base of [PRIMARY_UPLOADS_DIR, FALLBACK_UPLOADS_DIR]) {
+    try {
+      const baseDir = path.resolve(base, safeKind);
+      fs.mkdirSync(baseDir, { recursive: true });
+      const target = path.resolve(baseDir, safeFilename);
+      if (!target.startsWith(baseDir + path.sep)) return false;
+      const tmp = `${target}.${process.pid}.${Date.now()}.tmp`;
+      fs.writeFileSync(tmp, buffer);
+      fs.renameSync(tmp, target);
+      return true;
+    } catch {
+      // fallback if read-only
+    }
+  }
+  return false;
+}
+
+function findUploadedFile(kind, safeFilename) {
+  const safeKind = kind === "pdfs" ? "pdfs" : "images";
+  if (!/^[a-zA-Z0-9._-]+$/.test(safeFilename)) return null;
+  for (const base of [PRIMARY_UPLOADS_DIR, FALLBACK_UPLOADS_DIR]) {
+    const baseDir = path.resolve(base, safeKind);
+    const resolved = path.resolve(baseDir, safeFilename);
+    if (!resolved.startsWith(baseDir + path.sep)) continue;
+    if (fs.existsSync(resolved) && fs.statSync(resolved).isFile()) {
+      return resolved;
+    }
+  }
+  return null;
+}
+
 // ---- Helpers for SEO / OG HTML Injection ----
 function escapeHtmlAttr(value) {
   return String(value ?? "")
@@ -308,7 +345,11 @@ function buildHeadInjection(req, siteOverride) {
 // ---- Express App ----
 const app = express();
 app.set("trust proxy", true);
-app.use(express.json({ limit: "6mb" }));
+const jsonDefault = express.json({ limit: "6mb" });
+app.use((req, res, next) => {
+  if (req.path.startsWith("/api/upload/")) return next();
+  return jsonDefault(req, res, next);
+});
 
 // Static assets under /public and /assets
 app.use("/public", express.static(path.join(__dirname, "public")));
@@ -384,6 +425,104 @@ app.delete("/api/site", requireAdmin, (_req, res) => {
   };
   writeState(nextState);
   res.json({ ok: true });
+});
+
+// ---- Admin Media & PDF Upload API ----
+const ALLOWED_IMAGE_MIMES = new Map([
+  ["image/jpeg", "jpg"],
+  ["image/jpg", "jpg"],
+  ["image/png", "png"],
+  ["image/webp", "webp"],
+  ["image/gif", "gif"],
+]);
+
+app.post("/api/upload/image", express.json({ limit: "12mb" }), requireAdmin, (req, res) => {
+  const dataUrl = String(req.body?.dataUrl || "");
+  const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match) {
+    return res.status(400).json({ ok: false, error: "invalid_image_data" });
+  }
+  const mime = match[1].toLowerCase();
+  const ext = ALLOWED_IMAGE_MIMES.get(mime);
+  if (!ext) {
+    return res.status(400).json({ ok: false, error: "unsupported_image_type" });
+  }
+  const buffer = Buffer.from(match[2], "base64");
+  if (!buffer.length || buffer.length > 6 * 1024 * 1024) {
+    return res.status(413).json({ ok: false, error: "image_too_large" });
+  }
+  const safeName = `img-${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`;
+  if (!writeUploadAtomic("images", safeName, buffer)) {
+    return res.status(500).json({ ok: false, error: "upload_write_failed" });
+  }
+  return res.json({
+    ok: true,
+    url: `/uploads/images/${safeName}`,
+    sizeKb: Math.max(1, Math.round(buffer.length / 1024)),
+  });
+});
+
+app.post("/api/upload/pdf", express.json({ limit: "26mb" }), requireAdmin, (req, res) => {
+  const dataUrl = String(req.body?.dataUrl || "");
+  const rawName = String(req.body?.filename || "book.pdf").trim();
+  const match = /^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
+  if (!match) {
+    return res.status(400).json({ ok: false, error: "invalid_pdf_data" });
+  }
+  const buffer = Buffer.from(match[1], "base64");
+  if (!buffer.length || buffer.length > 18 * 1024 * 1024) {
+    return res.status(413).json({ ok: false, error: "pdf_too_large" });
+  }
+  // Verify %PDF- magic header
+  if (buffer.subarray(0, 5).toString("ascii") !== "%PDF-") {
+    return res.status(400).json({ ok: false, error: "invalid_pdf_signature" });
+  }
+  const slugBase = rawName
+    .replace(/\.pdf$/i, "")
+    .replace(/[^a-zA-Z0-9_-]+/g, "-")
+    .replace(/^-+|-+$/g, "")
+    .slice(0, 32) || "book";
+  const safeName = `${slugBase}-${Date.now()}-${randomUUID().slice(0, 6)}.pdf`;
+  if (!writeUploadAtomic("pdfs", safeName, buffer)) {
+    return res.status(500).json({ ok: false, error: "upload_write_failed" });
+  }
+  return res.json({
+    ok: true,
+    url: `/uploads/pdfs/${safeName}?download=1`,
+    viewUrl: `/uploads/pdfs/${safeName}`,
+    filename: rawName.slice(0, 120),
+    sizeKb: Math.max(1, Math.round(buffer.length / 1024)),
+  });
+});
+
+const SERVE_MIME_BY_EXT = {
+  ".jpg": "image/jpeg",
+  ".jpeg": "image/jpeg",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".gif": "image/gif",
+  ".pdf": "application/pdf",
+};
+
+app.get("/uploads/:kind/:file", (req, res) => {
+  const { kind, file } = req.params;
+  if (kind !== "images" && kind !== "pdfs") {
+    return res.status(404).end();
+  }
+  const resolved = findUploadedFile(kind, file);
+  if (!resolved) {
+    return res.status(404).end();
+  }
+  const ext = path.extname(resolved).toLowerCase();
+  const mime = SERVE_MIME_BY_EXT[ext] || "application/octet-stream";
+  res.setHeader("Content-Type", mime);
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+  if (kind === "pdfs") {
+    const disposition = req.query.download === "1" ? "attachment" : "inline";
+    res.setHeader("Content-Disposition", `${disposition}; filename="${file}"`);
+  }
+  return res.sendFile(resolved);
 });
 
 // ---- Consultations API ----

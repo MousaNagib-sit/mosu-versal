@@ -116,7 +116,8 @@
           return;
         }
         ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        var dataUrl = canvas.toDataURL("image/jpeg", quality);
+        var outMime = file.type === "image/png" ? "image/png" : "image/jpeg";
+        var dataUrl = outMime === "image/png" ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", quality);
         URL.revokeObjectURL(url);
         resolve({
           dataUrl: dataUrl,
@@ -164,7 +165,7 @@
         '<div class="img-editor-head">' +
         "<strong>" + esc(label) + "</strong>" +
         '<div class="row-actions">' +
-        '<label class="btn-sm is-sage" style="cursor:pointer">استبدال / ضغط صورة<input type="file" accept="image/*" class="hidden" data-ie-file></label>' +
+        '<label class="btn-sm is-sage" style="cursor:pointer">رفع صورة للموقع / ضبط<input type="file" accept="image/*" class="hidden" data-ie-file></label>' +
         (src ? '<button type="button" class="btn-sm is-danger" data-ie-clear>إزالة</button>' : "") +
         "</div>" +
         "</div>" +
@@ -212,15 +213,29 @@
         fileIn.addEventListener("change", function () {
           var f = fileIn.files && fileIn.files[0];
           if (!f) return;
+          compInfo = "جارٍ ضغط الصورة ورفعها إلى الموقع…";
+          draw();
           compressImageFile(f, maxDim, quality)
             .then(function (res) {
-              src = res.dataUrl;
-              compInfo = "تم ضغط الصورة بنجاح: " + res.origKb + " KB ← " + res.compKb + " KB (" + res.width + "×" + res.height + ")";
-              emit();
-              draw();
+              return apiFetch("/api/upload/image", {
+                method: "POST",
+                body: JSON.stringify({ filename: f.name, dataUrl: res.dataUrl }),
+              }).then(function (up) {
+                if (up.ok && up.data && up.data.url) {
+                  src = up.data.url;
+                  compInfo = "تم رفع الصورة للموقع وضبطها: " + res.origKb + " KB ← " + (up.data.sizeKb || res.compKb) + " KB (" + res.width + "×" + res.height + ")";
+                } else {
+                  src = res.dataUrl;
+                  compInfo = "تم ضغط الصورة (" + res.compKb + " KB) — سيتم تضمينها عند النشر.";
+                }
+                emit();
+                draw();
+              });
             })
             .catch(function () {
-              setStatus("تعذر قراءة أو ضغط ملف الصورة.", true);
+              compInfo = "";
+              setStatus("تعذر قراءة أو رفع ملف الصورة.", true);
+              draw();
             });
         });
       }
@@ -498,11 +513,11 @@
     { id: "hero", label: "الهيرو والصور المتحركة" },
     { id: "sections", label: "ترتيب أقسام الرئيسية" },
     { id: "about", label: "السيرة والمكتب والصور" },
-    { id: "works", label: "المؤلفات وعدد العرض" },
-    { id: "articles", label: "المقالات والأرشيف" },
+    { id: "works", label: "المؤلفات والعرض بالرئيسية" },
+    { id: "articles", label: "المقالات" },
     { id: "gatherings", label: "المؤتمرات" },
     { id: "consult", label: "المركز والاستشارات والحجوزات" },
-    { id: "ask", label: "اسأل الأرشيف" },
+    { id: "ask", label: "اسأل الـ AI" },
     { id: "share", label: "صورة المشاركة والروابط" },
     { id: "seo", label: "SEO وتحسين البحث" },
     { id: "brand", label: "الهوية والأيقونة والألوان" },
@@ -822,10 +837,10 @@
       hero: "البداية والهيرو (Hero)",
       about: "السيرة الذاتية والمكتب والجوائز (About)",
       works: "المؤلفات والكتب (Works)",
-      articles: "المقالات والأرشيف (Articles)",
+      articles: "المقالات (Articles)",
       gatherings: "المؤتمرات والندوات (Conferences)",
       consult: "المركز والاستشارات والحجز (Consultations)",
-      ask: "اسأل الأرشيف (Ask the Archive)",
+      ask: "اسأل الـ AI (Ask AI)",
     };
     var list = draft.homeSections || [];
 
@@ -974,34 +989,75 @@
     panel.querySelectorAll("[data-aw-del]").forEach(function (btn) { btn.addEventListener("click", function () { draft.awards.splice(Number(btn.getAttribute("data-aw-del")), 1); markDirty(); renderAboutTab(panel); }); });
   }
 
-  // ---- TAB 4: Works & Homepage Display Limit ----
+  // ---- TAB 4: Works (Two-Zone Drag & Drop + PDF Upload) ----
   function renderWorksTab(panel) {
     var works = draft.works || [];
+    var hasOnHomeFlag = works.some(function (item) { return typeof item.onHome === "boolean"; });
+    if (!hasOnHomeFlag && works.length) {
+      works.forEach(function (item, idx) {
+        item.onHome = idx < (draft.homeWorksLimit || 8);
+      });
+    }
     if (selectedWorkIdx >= works.length) selectedWorkIdx = Math.max(0, works.length - 1);
     var w = works[selectedWorkIdx];
-    var limit = typeof draft.homeWorksLimit === "number" ? draft.homeWorksLimit : 8;
+
+    var homeItems = [];
+    var catalogItems = [];
+    works.forEach(function (item, idx) {
+      if (item.onHome) homeItems.push({ item: item, idx: idx });
+      else catalogItems.push({ item: item, idx: idx });
+    });
+
+    function renderDndItem(entry, isHome) {
+      var item = entry.item;
+      var i = entry.idx;
+      var hasPdf = Boolean(item.downloadUrl || item.href);
+      return (
+        '<div class="work-dnd-item' + (i === selectedWorkIdx ? " is-selected" : "") + '" draggable="true" data-wk-drag="' + i + '" data-wk-zone="' + (isHome ? "home" : "catalog") + '">' +
+        '<div class="work-dnd-title" data-wk-pick="' + i + '">' +
+        "<strong>" + esc(item.title.ar) + "</strong>" +
+        '<span>' + esc(item.year) + (hasPdf ? " · متاح للتحميل" : "") + "</span>" +
+        "</div>" +
+        '<div class="row-actions">' +
+        (isHome
+          ? '<button type="button" class="btn-sm" data-wk-move-cat="' + i + '" title="إزالة من الرئيسية">← للمؤلفات</button>'
+          : '<button type="button" class="btn-sm is-sage" data-wk-move-home="' + i + '" title="عرض على الرئيسية">+ للرئيسية</button>') +
+        "</div>" +
+        "</div>"
+      );
+    }
+
+    var dlVal = (w && (w.downloadUrl || w.href)) || "";
+    var isPdfUpload = Boolean(w && w.pdfName);
 
     panel.innerHTML =
-      '<div class="panel-head"><div><h1>المؤلفات وعدد الكتب على الرئيسية</h1><p class="panel-sub">حدد عدد الكتب المعروضة مبدئياً على الصفحة الرئيسية (ويظهر زر «المزيد» لعرض الباقي)، وعدّل كل مؤلف وغلافه.</p></div>' +
+      '<div class="panel-head"><div><h1>المؤلفات والعرض على الصفحة الرئيسية</h1><p class="panel-sub">اسحب وأفلت الكتب بين منطقة «العرض على الرئيسية» ومنطقة «المؤلفات»، واضغط على أي كتاب لتحرير غلافه ورفع نسخة PDF للتحميل.</p></div>' +
       '<button type="button" class="pill pill-primary" id="wk-add">+ إضافة كتاب / دراسة</button></div>' +
 
-      '<div class="studio-card"><h3>إعداد عرض الكتب على الصفحة الرئيسية</h3>' +
-      '<div class="grid-2" style="align-items:end">' +
-      '<label class="s-field"><span>عدد الكتب المعروضة قبل زر «المزيد»</span><input class="field tabular" type="number" min="1" max="100" id="wk-limit" value="' + esc(limit) + '"></label>' +
-      '<div class="row-actions">' +
-      [4, 6, 8, 12, works.length].map(function (n) {
-        return '<button type="button" class="btn-sm' + (limit === n ? " is-primary" : "") + '" data-wk-preset="' + n + '">' + (n === works.length ? "عرض الكل (" + n + ")" : n + " كتب") + "</button>";
-      }).join("") +
-      "</div></div>" +
+      '<div class="studio-card">' +
+      '<div class="dnd-zones">' +
+      '<div class="drop-zone is-home-zone" data-drop-zone="home">' +
+      '<div class="drop-zone-head"><strong>العرض على الرئيسية (' + homeItems.length + ')</strong><span class="s-hint">تظهر مباشرة قبل زر المزيد</span></div>' +
+      (homeItems.length
+        ? homeItems.map(function (entry) { return renderDndItem(entry, true); }).join("")
+        : '<div class="s-hint" style="padding:1.25rem;text-align:center">اسحب الكتب هنا لعرضها مباشرة على الصفحة الرئيسية</div>') +
+      "</div>" +
+      '<div class="drop-zone" data-drop-zone="catalog">' +
+      '<div class="drop-zone-head"><strong>المؤلفات (' + catalogItems.length + ')</strong><span class="s-hint">تظهر عند الضغط على «المزيد»</span></div>' +
+      (catalogItems.length
+        ? catalogItems.map(function (entry) { return renderDndItem(entry, false); }).join("")
+        : '<div class="s-hint" style="padding:1.25rem;text-align:center">جميع المؤلفات معروضة حالياً على الرئيسية</div>') +
+      "</div>" +
+      "</div>" +
       '<div class="grid-2">' +
       '<label class="s-field"><span>نص زر المزيد (عربي)</span><input class="field" id="wk-more-ar" value="' + esc((draft.ui.moreWorks && draft.ui.moreWorks.ar) || "المزيد") + '"></label>' +
       '<label class="s-field"><span>More Button (EN)</span><input class="field" dir="ltr" id="wk-more-en" value="' + esc((draft.ui.moreWorks && draft.ui.moreWorks.en) || "More") + '"></label>' +
       "</div></div>" +
 
-      '<div class="studio-card"><h3>اختيار كتاب للتحرير (' + works.length + ')</h3>' +
+      '<div class="studio-card"><h3>تحرير الكتاب المحدد (' + works.length + ')</h3>' +
       '<select class="field" id="wk-select">' +
       works.map(function (item, i) {
-        return '<option value="' + i + '"' + (i === selectedWorkIdx ? " selected" : "") + ">" + esc(item.title.ar + " (" + item.year + ")") + "</option>";
+        return '<option value="' + i + '"' + (i === selectedWorkIdx ? " selected" : "") + ">" + esc((item.onHome ? "★ " : "") + item.title.ar + " (" + item.year + ")") + "</option>";
       }).join("") +
       "</select>" +
       (w
@@ -1019,7 +1075,7 @@
           }).join("") +
           "</select></label>" +
           '<label class="s-field"><span>سنة النشر</span><input class="field tabular" type="number" id="wk-year" value="' + esc(w.year) + '"></label>' +
-          '<label class="check-inline" style="align-self:center"><input type="checkbox" id="wk-feat"' + (w.featured ? " checked" : "") + "><span>مميز في المختارات</span></label>" +
+          '<label class="check-inline" style="align-self:center"><input type="checkbox" id="wk-on-home"' + (w.onHome ? " checked" : "") + "><span>يعرض على الصفحة الرئيسية</span></label>" +
           "</div>" +
           '<div class="grid-2">' +
           '<label class="s-field"><span>العنوان (عربي)</span><input class="field" id="wk-tar" value="' + esc(w.title.ar) + '"></label>' +
@@ -1029,23 +1085,118 @@
           '<label class="s-field"><span>النبذة (عربي)</span><textarea class="field" rows="3" id="wk-bar">' + esc(w.blurb.ar) + '</textarea></label>' +
           '<label class="s-field"><span>Blurb (EN)</span><textarea class="field" dir="ltr" rows="3" id="wk-ben">' + esc(w.blurb.en) + '</textarea></label>' +
           "</div>" +
-          '<label class="s-field"><span>رابط خارجي للكتاب (اختياري)</span><input class="field" dir="ltr" id="wk-href" value="' + esc(w.href || "") + '" placeholder="https://..."></label>' +
+          '<div class="pdf-upload-box">' +
+          '<div class="panel-head"><strong>رابط التحميل ونسخة PDF للكتاب</strong><div class="row-actions">' +
+          '<label class="btn-sm is-sage" style="cursor:pointer">رفع ملف PDF على الموقع<input type="file" accept="application/pdf,.pdf" class="hidden" id="wk-pdf-file"></label>' +
+          (dlVal ? '<a class="btn-sm" href="' + esc(safeUrl(dlVal)) + '" target="_blank" rel="noopener">معاينة / تنزيل ↗</a>' : "") +
+          (dlVal ? '<button type="button" class="btn-sm is-danger" id="wk-pdf-clear">إزالة الرابط</button>' : "") +
+          "</div></div>" +
+          (isPdfUpload ? '<div class="s-hint" style="color:var(--sage);font-weight:700">ملف PDF مرفوع: ' + esc(w.pdfName) + "</div>" : "") +
+          '<div id="wk-pdf-status" class="s-hint"></div>' +
+          '<label class="s-field"><span>رابط التحميل المباشر (يمتلئ تلقائياً عند رفع PDF أو أدخل رابطاً مباشراً)</span>' +
+          '<input class="field" dir="ltr" id="wk-href" value="' + esc(dlVal) + '" placeholder="/uploads/pdfs/... أو https://..."></label>' +
+          "</div>" +
           "</div>"
         : "") +
       "</div>";
 
-    document.getElementById("wk-limit").addEventListener("input", function (e) {
-      var val = Math.max(1, Number(e.target.value) || 1);
-      draft.homeWorksLimit = val;
+    // Wire Two-Zone Drag & Drop
+    var draggedIdx = null;
+    function moveWork(fromIdx, targetZone, beforeIdx) {
+      if (fromIdx == null || fromIdx < 0 || fromIdx >= works.length) return;
+      var moving = works[fromIdx];
+      moving.onHome = targetZone === "home";
+      if (typeof beforeIdx === "number" && beforeIdx >= 0 && beforeIdx !== fromIdx && beforeIdx < works.length) {
+        works.splice(fromIdx, 1);
+        var insertAt = fromIdx < beforeIdx ? beforeIdx - 1 : beforeIdx;
+        works.splice(insertAt, 0, moving);
+        selectedWorkIdx = insertAt;
+      } else {
+        works.splice(fromIdx, 1);
+        works.push(moving);
+        selectedWorkIdx = works.length - 1;
+      }
+      draft.homeWorksLimit = works.filter(function (x) { return x.onHome; }).length || 1;
       markDirty();
+      renderWorksTab(panel);
+    }
+
+    panel.querySelectorAll("[data-wk-drag]").forEach(function (card) {
+      card.addEventListener("dragstart", function (e) {
+        draggedIdx = Number(card.getAttribute("data-wk-drag"));
+        card.classList.add("is-dragging");
+        if (e.dataTransfer) {
+          e.dataTransfer.effectAllowed = "move";
+          e.dataTransfer.setData("text/plain", String(draggedIdx));
+        }
+      });
+      card.addEventListener("dragend", function () {
+        card.classList.remove("is-dragging");
+        panel.querySelectorAll(".is-drop-target,.is-drag-over").forEach(function (el) {
+          el.classList.remove("is-drop-target", "is-drag-over");
+        });
+      });
+      card.addEventListener("dragover", function (e) {
+        e.preventDefault();
+        card.classList.add("is-drop-target");
+      });
+      card.addEventListener("dragleave", function () {
+        card.classList.remove("is-drop-target");
+      });
+      card.addEventListener("drop", function (e) {
+        e.preventDefault();
+        e.stopPropagation();
+        var from = draggedIdx != null ? draggedIdx : Number(e.dataTransfer && e.dataTransfer.getData("text/plain"));
+        var targetIdx = Number(card.getAttribute("data-wk-drag"));
+        var zone = card.getAttribute("data-wk-zone");
+        moveWork(from, zone, targetIdx);
+      });
     });
-    panel.querySelectorAll("[data-wk-preset]").forEach(function (btn) {
-      btn.addEventListener("click", function () {
-        draft.homeWorksLimit = Number(btn.getAttribute("data-wk-preset")) || 8;
+
+    panel.querySelectorAll("[data-drop-zone]").forEach(function (zoneEl) {
+      zoneEl.addEventListener("dragover", function (e) {
+        e.preventDefault();
+        zoneEl.classList.add("is-drag-over");
+      });
+      zoneEl.addEventListener("dragleave", function () {
+        zoneEl.classList.remove("is-drag-over");
+      });
+      zoneEl.addEventListener("drop", function (e) {
+        e.preventDefault();
+        zoneEl.classList.remove("is-drag-over");
+        var from = draggedIdx != null ? draggedIdx : Number(e.dataTransfer && e.dataTransfer.getData("text/plain"));
+        var zone = zoneEl.getAttribute("data-drop-zone");
+        moveWork(from, zone, null);
+      });
+    });
+
+    panel.querySelectorAll("[data-wk-pick]").forEach(function (el) {
+      el.addEventListener("click", function () {
+        selectedWorkIdx = Number(el.getAttribute("data-wk-pick")) || 0;
+        renderWorksTab(panel);
+      });
+    });
+    panel.querySelectorAll("[data-wk-move-home]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var idx = Number(btn.getAttribute("data-wk-move-home"));
+        works[idx].onHome = true;
+        draft.homeWorksLimit = works.filter(function (x) { return x.onHome; }).length || 1;
         markDirty();
         renderWorksTab(panel);
       });
     });
+    panel.querySelectorAll("[data-wk-move-cat]").forEach(function (btn) {
+      btn.addEventListener("click", function (e) {
+        e.stopPropagation();
+        var idx = Number(btn.getAttribute("data-wk-move-cat"));
+        works[idx].onHome = false;
+        draft.homeWorksLimit = works.filter(function (x) { return x.onHome; }).length || 1;
+        markDirty();
+        renderWorksTab(panel);
+      });
+    });
+
     document.getElementById("wk-more-ar").addEventListener("input", function (e) { draft.ui.moreWorks.ar = e.target.value; markDirty(); });
     document.getElementById("wk-more-en").addEventListener("input", function (e) { draft.ui.moreWorks.en = e.target.value; markDirty(); });
 
@@ -1054,6 +1205,7 @@
         slug: "work-" + Date.now(),
         year: new Date().getFullYear(),
         category: "stories",
+        onHome: true,
         title: { ar: "كتاب جديد", en: "New Book" },
         publisher: { ar: "", en: "" },
         blurb: { ar: "", en: "" },
@@ -1070,7 +1222,7 @@
 
     if (w) {
       mountImageEditor(document.getElementById("wk-cover-editor"), {
-        label: "غلاف الكتاب (يدعم الضغط والتحريك يميناً ويساراً)",
+        label: "غلاف الكتاب (رفع صورة وضبطها يميناً ويساراً)",
         aspect: "portrait",
         src: w.cover || "",
         frame: w.coverFrame || { x: 50, y: 50, scale: 1, fit: "contain" },
@@ -1082,14 +1234,75 @@
       });
       document.getElementById("wk-cat").addEventListener("change", function (e) { w.category = e.target.value; markDirty(); });
       document.getElementById("wk-year").addEventListener("input", function (e) { w.year = Number(e.target.value) || 2024; markDirty(); });
-      document.getElementById("wk-feat").addEventListener("change", function (e) { w.featured = e.target.checked; markDirty(); });
+      document.getElementById("wk-on-home").addEventListener("change", function (e) {
+        w.onHome = e.target.checked;
+        draft.homeWorksLimit = works.filter(function (x) { return x.onHome; }).length || 1;
+        markDirty();
+        renderWorksTab(panel);
+      });
       document.getElementById("wk-tar").addEventListener("input", function (e) { w.title.ar = e.target.value; markDirty(); });
       document.getElementById("wk-ten").addEventListener("input", function (e) { w.title.en = e.target.value; markDirty(); });
       document.getElementById("wk-par").addEventListener("input", function (e) { w.publisher.ar = e.target.value; markDirty(); });
       document.getElementById("wk-pen").addEventListener("input", function (e) { w.publisher.en = e.target.value; markDirty(); });
       document.getElementById("wk-bar").addEventListener("input", function (e) { w.blurb.ar = e.target.value; markDirty(); });
       document.getElementById("wk-ben").addEventListener("input", function (e) { w.blurb.en = e.target.value; markDirty(); });
-      document.getElementById("wk-href").addEventListener("input", function (e) { w.href = e.target.value.trim(); markDirty(); });
+      document.getElementById("wk-href").addEventListener("input", function (e) {
+        var val = e.target.value.trim();
+        w.downloadUrl = val;
+        w.href = val;
+        if (!val) delete w.pdfName;
+        markDirty();
+      });
+
+      var pdfFileIn = document.getElementById("wk-pdf-file");
+      if (pdfFileIn) {
+        pdfFileIn.addEventListener("change", function () {
+          var f = pdfFileIn.files && pdfFileIn.files[0];
+          if (!f) return;
+          if (f.size > 17 * 1024 * 1024) {
+            setStatus("حجم ملف PDF يتجاوز الحد المسموح (17 ميجابايت).", true);
+            return;
+          }
+          var st = document.getElementById("wk-pdf-status");
+          if (st) st.textContent = "جارٍ رفع ملف PDF إلى الموقع…";
+          var reader = new FileReader();
+          reader.onload = function () {
+            apiFetch("/api/upload/pdf", {
+              method: "POST",
+              body: JSON.stringify({ filename: f.name, dataUrl: String(reader.result || "") }),
+            })
+              .then(function (up) {
+                if (!up.ok || !up.data || !up.data.url) {
+                  if (st) st.textContent = "تعذر رفع ملف PDF. تأكد من أنه ملف PDF صالح.";
+                  setStatus("تعذر رفع ملف PDF.", true);
+                  return;
+                }
+                w.downloadUrl = up.data.url;
+                w.href = up.data.url;
+                w.pdfName = up.data.filename + " (" + up.data.sizeKb + " KB)";
+                markDirty();
+                setStatus("تم رفع نسخة PDF للكتاب بنجاح.", false);
+                renderWorksTab(panel);
+              })
+              .catch(function () {
+                if (st) st.textContent = "حدث خطأ أثناء رفع ملف PDF.";
+                setStatus("حدث خطأ أثناء رفع ملف PDF.", true);
+              });
+          };
+          reader.readAsDataURL(f);
+        });
+      }
+
+      var pdfClear = document.getElementById("wk-pdf-clear");
+      if (pdfClear) {
+        pdfClear.addEventListener("click", function () {
+          delete w.downloadUrl;
+          delete w.href;
+          delete w.pdfName;
+          markDirty();
+          renderWorksTab(panel);
+        });
+      }
 
       var up = document.getElementById("wk-up");
       if (up) up.addEventListener("click", function () {
@@ -1368,12 +1581,12 @@
     });
   }
 
-  // ---- TAB 8: Ask the Archive ----
+  // ---- TAB 8: Ask AI ----
   function renderAskTab(panel) {
     var ask = draft.ask;
     var facts = draft.facts;
     panel.innerHTML =
-      '<div class="panel-head"><div><h1>قسم «اسأل الأرشيف» والحقائق الموثقة</h1><p class="panel-sub">تحكم في نصوص المساعد والأسئلة المقترحة والحقائق المرجعية.</p></div></div>' +
+      '<div class="panel-head"><div><h1>قسم «اسأل الـ AI» والحقائق الموثقة</h1><p class="panel-sub">تحكم في نصوص المساعد والأسئلة المقترحة والحقائق المرجعية.</p></div></div>' +
       '<div class="studio-card"><h3>عناوين القسم</h3><div class="grid-2">' +
       '<label class="s-field"><span>الشارة (عربي)</span><input class="field" id="ak-bar" value="' + esc(ask.badge.ar) + '"></label>' +
       '<label class="s-field"><span>Badge (EN)</span><input class="field" dir="ltr" id="ak-ben" value="' + esc(ask.badge.en) + '"></label>' +
@@ -1392,7 +1605,7 @@
         );
       }).join("") +
       "</div>" +
-      '<div class="studio-card"><div class="panel-head"><h3>الحقائق المرجعية للأرشيف</h3><button type="button" class="btn-sm" id="ak-add-fc">+ إضافة حقيقة</button></div>' +
+      '<div class="studio-card"><div class="panel-head"><h3>الحقائق المرجعية لمساعد AI</h3><button type="button" class="btn-sm" id="ak-add-fc">+ إضافة حقيقة</button></div>' +
       (facts.ar || []).map(function (f, i) {
         return (
           '<div class="row-item"><div class="grid-2" style="flex:1">' +
