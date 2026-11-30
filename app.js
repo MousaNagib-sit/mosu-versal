@@ -58,6 +58,19 @@
     el("portrait-kicker").textContent = lang === "ar" ? "شارة" : "Honour";
     el("portrait-title").textContent = t(A.person.portraitTitle);
     el("portrait-subtitle").textContent = t(A.person.portraitSubtitle);
+    var hp = el("hero-portrait");
+    if (hp && A.person.heroPortraits && A.person.heroPortraits.length) {
+      hp.src = A.person.heroPortraits[0];
+      if (!renderHero._rot) {
+        renderHero._rot = true; renderHero._i = 0;
+        setInterval(function () {
+          var img = el("hero-portrait"); if (!img) return;
+          renderHero._i = (renderHero._i + 1) % A.person.heroPortraits.length;
+          img.style.opacity = "0";
+          setTimeout(function () { img.src = A.person.heroPortraits[renderHero._i]; img.style.opacity = "1"; }, 350);
+        }, 4200);
+      }
+    }
   }
 
   function sectionHead(eyebrow, title, body) {
@@ -76,7 +89,9 @@
     var roles = A.roles.map(function (r) { return "<li>" + esc(t(r)) + "</li>"; }).join("");
     el("about").innerHTML =
       sectionHead(t(A.ui.nav.about), t(A.person.fullName), t(A.person.aboutBio)) +
-      '<div class="grid two"><div class="card"><h3>' + esc(t(A.person.officeSection.title)) + "</h3><p>" +
+      '<div class="grid two"><div class="card">' +
+      (A.person.officeSection.image ? '<img class="card-img" src="' + esc(A.person.officeSection.image) + '" alt="" loading="lazy">' : "") +
+      "<h3>" + esc(t(A.person.officeSection.title)) + "</h3><p>" +
       esc(t(A.person.officeSection.body)) + '</p></div>' +
       '<div class="card"><h3>' + esc(t(A.ui.roles)) + '</h3><ul class="clean">' + roles + "</ul></div></div>" +
       "<h3>" + esc(t(A.ui.education)) + '</h3><div class="timeline">' + edu + "</div>" +
@@ -85,8 +100,10 @@
 
   function workCard(w) {
     var link = w.href ? '<p><a href="' + esc(w.href) + '" target="_blank" rel="noopener">' + esc(t(A.ui.original)) + "</a></p>" : "";
-    return '<article class="card work" data-cat="' + w.category + '"><div class="cover"><span>' +
-      w.year + '</span></div><div class="cat">' + esc(catTitle(w.category)) + "</div><h3>" +
+    var cover = w.cover
+      ? '<div class="cover has-img"><img src="' + esc(w.cover) + '" alt="" loading="lazy"><span>' + w.year + "</span></div>"
+      : '<div class="cover"><span>' + w.year + "</span></div>";
+    return '<article class="card work" data-cat="' + w.category + '">' + cover + '<div class="cat">' + esc(catTitle(w.category)) + "</div><h3>" +
       esc(t(w.title)) + "</h3><div class=\"meta\">" + esc(t(w.publisher)) + "</div><p>" +
       esc(t(w.blurb)) + "</p>" + link + "</article>";
   }
@@ -126,6 +143,7 @@
         "</strong> — " + esc(t(g.place)) + "<p>" + esc(t(g.summary)) + "</p></div></div>";
     }).join("");
     el("gatherings").innerHTML = sectionHead(t(A.ui.nav.gatherings), t(A.ui.nav.gatherings), "") +
+      (A.gatheringsImage ? '<img class="section-img" src="' + esc(A.gatheringsImage) + '" alt="" loading="lazy">' : "") +
       '<div class="timeline">' + rows + "</div>";
   }
 
