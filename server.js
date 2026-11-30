@@ -3,6 +3,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
+import { GoogleGenAI, Type } from "@google/genai";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -108,6 +109,7 @@ function readState() {
         return {
           siteOverride: parsed.siteOverride && typeof parsed.siteOverride === "object" ? parsed.siteOverride : null,
           consultations: Array.isArray(parsed.consultations) ? parsed.consultations : [],
+          media: parsed.media && typeof parsed.media === "object" && !Array.isArray(parsed.media) ? parsed.media : {},
           updatedAt: parsed.updatedAt || null,
           updatedBy: parsed.updatedBy || null,
         };
@@ -116,7 +118,7 @@ function readState() {
       // try next path
     }
   }
-  return { siteOverride: null, consultations: [], updatedAt: null, updatedBy: null };
+  return { siteOverride: null, consultations: [], media: {}, updatedAt: null, updatedBy: null };
 }
 
 function writeState(nextState) {
@@ -233,8 +235,9 @@ function isSafeImageSrc(val) {
   const s = String(val || "").trim();
   if (!s) return false;
   if (s.startsWith("/")) return true;
+  if (/^(uploads|public|assets)\//i.test(s)) return true;
   if (/^https?:\/\//i.test(s)) return true;
-  if (/^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(s)) return true;
+  if (/^data:image\/(png|jpeg|jpg|webp|gif|avif|svg\+xml);base64,/i.test(s)) return true;
   return false;
 }
 
@@ -345,7 +348,7 @@ function buildHeadInjection(req, siteOverride) {
 // ---- Express App ----
 const app = express();
 app.set("trust proxy", true);
-const jsonDefault = express.json({ limit: "6mb" });
+const jsonDefault = express.json({ limit: "12mb" });
 app.use((req, res, next) => {
   if (req.path.startsWith("/api/upload/")) return next();
   return jsonDefault(req, res, next);
@@ -396,7 +399,7 @@ function handleSaveSite(req, res) {
     return res.status(400).json({ ok: false, error: "invalid_payload" });
   }
   const size = JSON.stringify(payload).length;
-  if (size > 5_000_000) {
+  if (size > 10_000_000) {
     return res.status(413).json({ ok: false, error: "payload_too_large" });
   }
   const state = readState();
@@ -434,9 +437,10 @@ const ALLOWED_IMAGE_MIMES = new Map([
   ["image/png", "png"],
   ["image/webp", "webp"],
   ["image/gif", "gif"],
+  ["image/avif", "avif"],
 ]);
 
-app.post("/api/upload/image", express.json({ limit: "12mb" }), requireAdmin, (req, res) => {
+app.post("/api/upload/image", express.json({ limit: "14mb" }), requireAdmin, (req, res) => {
   const dataUrl = String(req.body?.dataUrl || "");
   const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!match) {
@@ -448,11 +452,27 @@ app.post("/api/upload/image", express.json({ limit: "12mb" }), requireAdmin, (re
     return res.status(400).json({ ok: false, error: "unsupported_image_type" });
   }
   const buffer = Buffer.from(match[2], "base64");
-  if (!buffer.length || buffer.length > 6 * 1024 * 1024) {
+  if (!buffer.length || buffer.length > 8 * 1024 * 1024) {
     return res.status(413).json({ ok: false, error: "image_too_large" });
   }
   const safeName = `img-${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`;
-  if (!writeUploadAtomic("images", safeName, buffer)) {
+  const diskSaved = writeUploadAtomic("images", safeName, buffer);
+
+  // Also persist compressed media fallback in state so images survive container restarts & serverless invocations
+  let stateSaved = false;
+  if (buffer.length <= 2 * 1024 * 1024) {
+    const state = readState();
+    const media = { ...(state.media || {}), [safeName]: `data:${mime};base64,${match[2]}` };
+    const keys = Object.keys(media);
+    if (keys.length > 60) {
+      for (const oldKey of keys.slice(0, keys.length - 60)) {
+        delete media[oldKey];
+      }
+    }
+    stateSaved = writeState({ ...state, media });
+  }
+
+  if (!diskSaved && !stateSaved) {
     return res.status(500).json({ ok: false, error: "upload_write_failed" });
   }
   return res.json({
@@ -501,6 +521,7 @@ const SERVE_MIME_BY_EXT = {
   ".png": "image/png",
   ".webp": "image/webp",
   ".gif": "image/gif",
+  ".avif": "image/avif",
   ".pdf": "application/pdf",
 };
 
@@ -510,19 +531,170 @@ app.get("/uploads/:kind/:file", (req, res) => {
     return res.status(404).end();
   }
   const resolved = findUploadedFile(kind, file);
-  if (!resolved) {
-    return res.status(404).end();
+  if (resolved) {
+    const ext = path.extname(resolved).toLowerCase();
+    const mime = SERVE_MIME_BY_EXT[ext] || "application/octet-stream";
+    res.setHeader("Content-Type", mime);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    if (kind === "pdfs") {
+      const disposition = req.query.download === "1" ? "attachment" : "inline";
+      res.setHeader("Content-Disposition", `${disposition}; filename="${file}"`);
+    }
+    return res.sendFile(resolved);
   }
-  const ext = path.extname(resolved).toLowerCase();
-  const mime = SERVE_MIME_BY_EXT[ext] || "application/octet-stream";
-  res.setHeader("Content-Type", mime);
-  res.setHeader("X-Content-Type-Options", "nosniff");
-  res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
-  if (kind === "pdfs") {
-    const disposition = req.query.download === "1" ? "attachment" : "inline";
-    res.setHeader("Content-Disposition", `${disposition}; filename="${file}"`);
+  if (kind === "images" && /^[a-zA-Z0-9._-]+$/.test(file)) {
+    const state = readState();
+    const decoded = decodeDataUrl(state.media?.[file]);
+    if (decoded) {
+      res.setHeader("Content-Type", decoded.mime);
+      res.setHeader("X-Content-Type-Options", "nosniff");
+      res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+      return res.send(decoded.buffer);
+    }
   }
-  return res.sendFile(resolved);
+  return res.status(404).end();
+});
+
+// ---- Multi-Engine Site Translation API ----
+async function translateWithGemini(texts, from, to) {
+  const apiKey = String(process.env.GEMINI_API_KEY || "").trim();
+  if (!apiKey) return null;
+  const fromName = from === "ar" ? "Arabic" : "English";
+  const toName = to === "en" ? "English" : "Arabic";
+  const ai = new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+  });
+  const response = await ai.models.generateContent({
+    model: "gemini-4-hydrogen",
+    contents:
+      `Translate each item in the following JSON array from ${fromName} to ${toName}. ` +
+      `Use a refined literary and academic tone appropriate for an author's literary archive and family consultation center. ` +
+      `Preserve placeholders like {title}, numbers, and proper names accurately. ` +
+      `Return ONLY a JSON array of strings of the exact same length and order:\n` +
+      JSON.stringify(texts),
+    config: {
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: Type.ARRAY,
+        items: { type: Type.STRING },
+      },
+    },
+  });
+  const raw = String(response.text || "").trim();
+  const parsed = JSON.parse(raw);
+  if (Array.isArray(parsed) && parsed.length === texts.length) {
+    return parsed.map((v, idx) => (typeof v === "string" && v.trim() ? v.trim() : texts[idx]));
+  }
+  return null;
+}
+
+async function translateSingleHttp(text, from, to) {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const gUrl = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=${from}&tl=${to}&dt=t&q=${encodeURIComponent(text)}`;
+    const res = await fetch(gUrl, {
+      signal: controller.signal,
+      headers: { "User-Agent": "Mozilla/5.0" },
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && Array.isArray(data[0])) {
+        const joined = data[0].map((seg) => (Array.isArray(seg) && seg[0] ? String(seg[0]) : "")).join("").trim();
+        if (joined) return { text: joined, engine: "google-translate" };
+      }
+    }
+  } catch {
+    // fall through to MyMemory
+  } finally {
+    clearTimeout(timer);
+  }
+
+  const mmController = new AbortController();
+  const mmTimer = setTimeout(() => mmController.abort(), 8000);
+  try {
+    const mmUrl = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text.slice(0, 500))}&langpair=${from}|${to}`;
+    const res = await fetch(mmUrl, { signal: mmController.signal });
+    if (res.ok) {
+      const data = await res.json();
+      const out = String(data?.responseData?.translatedText || "").trim();
+      if (out && !/^MYMEMORY WARNING/i.test(out)) {
+        return { text: out, engine: "mymemory" };
+      }
+    }
+  } catch {
+    // keep source text
+  } finally {
+    clearTimeout(mmTimer);
+  }
+  return { text, engine: "fallback" };
+}
+
+async function translateBatchHttp(texts, from, to) {
+  const results = new Array(texts.length);
+  let usedEngine = "google-translate";
+  const concurrency = 5;
+  let cursor = 0;
+  async function worker() {
+    while (cursor < texts.length) {
+      const idx = cursor++;
+      const res = await translateSingleHttp(texts[idx], from, to);
+      results[idx] = res.text;
+      if (res.engine === "mymemory" && usedEngine === "google-translate") {
+        usedEngine = "mymemory";
+      }
+    }
+  }
+  await Promise.all(Array.from({ length: Math.min(concurrency, texts.length) }, () => worker()));
+  return { translations: results, engine: usedEngine };
+}
+
+app.post("/api/translate", requireAdmin, async (req, res) => {
+  const rawTexts = req.body?.texts;
+  const from = req.body?.from === "en" ? "en" : "ar";
+  const to = from === "ar" ? "en" : "ar";
+  if (!Array.isArray(rawTexts) || rawTexts.length === 0 || rawTexts.length > 60) {
+    return res.status(400).json({ ok: false, error: "invalid_texts_batch" });
+  }
+
+  const cleanTexts = rawTexts.map((v) => String(v ?? "").slice(0, 4000));
+  const nonEmptyIndices = [];
+  const nonEmptyTexts = [];
+  cleanTexts.forEach((txt, i) => {
+    if (txt.trim()) {
+      nonEmptyIndices.push(i);
+      nonEmptyTexts.push(txt);
+    }
+  });
+
+  if (!nonEmptyTexts.length) {
+    return res.json({ ok: true, translations: cleanTexts, engine: "none" });
+  }
+
+  let translatedNonEmpty = null;
+  let engine = "google-translate";
+
+  try {
+    translatedNonEmpty = await translateWithGemini(nonEmptyTexts, from, to);
+    if (translatedNonEmpty) engine = "gemini";
+  } catch {
+    translatedNonEmpty = null;
+  }
+
+  if (!translatedNonEmpty) {
+    const httpRes = await translateBatchHttp(nonEmptyTexts, from, to);
+    translatedNonEmpty = httpRes.translations;
+    engine = httpRes.engine;
+  }
+
+  const finalOut = [...cleanTexts];
+  nonEmptyIndices.forEach((origIdx, pos) => {
+    finalOut[origIdx] = translatedNonEmpty[pos] || cleanTexts[origIdx];
+  });
+
+  return res.json({ ok: true, translations: finalOut, engine });
 });
 
 // ---- Consultations API ----

@@ -52,9 +52,11 @@
   function safeUrl(url) {
     var s = String(url || "").trim();
     if (!s) return "";
-    if (s.startsWith("/") || /^https?:\/\//i.test(s) || /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(s)) {
+    if (/^https?:\/\//i.test(s) || /^data:image\/(png|jpeg|jpg|webp|gif|avif|svg\+xml);base64,/i.test(s)) {
       return s;
     }
+    if (s.startsWith("/")) return s;
+    if (/^(uploads|public|assets)\//i.test(s)) return "/" + s;
     return "";
   }
 

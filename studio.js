@@ -34,9 +34,11 @@
   function safeUrl(url) {
     var s = String(url || "").trim();
     if (!s) return "";
-    if (s.startsWith("/") || /^https?:\/\//i.test(s) || /^data:image\/(png|jpeg|jpg|webp|gif|svg\+xml);base64,/i.test(s)) {
+    if (/^https?:\/\//i.test(s) || /^data:image\/(png|jpeg|jpg|webp|gif|avif|svg\+xml);base64,/i.test(s)) {
       return s;
     }
+    if (s.startsWith("/")) return s;
+    if (/^(uploads|public|assets)\//i.test(s)) return "/" + s;
     return "";
   }
 
@@ -100,38 +102,81 @@
     });
   }
 
-  function compressImageFile(file, maxDim, quality) {
+  function readFileAsDataUrl(file) {
     return new Promise(function (resolve, reject) {
-      var url = URL.createObjectURL(file);
-      var img = new Image();
-      img.onload = function () {
-        var scale = Math.min(1, maxDim / Math.max(img.width, img.height));
-        var canvas = document.createElement("canvas");
-        canvas.width = Math.max(1, Math.round(img.width * scale));
-        canvas.height = Math.max(1, Math.round(img.height * scale));
-        var ctx = canvas.getContext("2d");
-        if (!ctx) {
-          URL.revokeObjectURL(url);
-          reject(new Error("canvas unavailable"));
-          return;
-        }
-        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
-        var outMime = file.type === "image/png" ? "image/png" : "image/jpeg";
-        var dataUrl = outMime === "image/png" ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", quality);
-        URL.revokeObjectURL(url);
-        resolve({
-          dataUrl: dataUrl,
-          origKb: Math.round(file.size / 1024),
-          compKb: Math.round((dataUrl.length * 0.75) / 1024),
-          width: canvas.width,
-          height: canvas.height,
-        });
+      var reader = new FileReader();
+      reader.onload = function () { resolve(String(reader.result || "")); };
+      reader.onerror = function () { reject(new Error("file read failed")); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function compressImageFile(file, maxDim, quality) {
+    return readFileAsDataUrl(file).then(function (rawUrl) {
+      return new Promise(function (resolve, reject) {
+        var img = new Image();
+        img.onload = function () {
+          var natW = img.naturalWidth || img.width || maxDim;
+          var natH = img.naturalHeight || img.height || maxDim;
+          var scale = Math.min(1, maxDim / Math.max(1, natW, natH));
+          var canvas = document.createElement("canvas");
+          canvas.width = Math.max(1, Math.round(natW * scale));
+          canvas.height = Math.max(1, Math.round(natH * scale));
+          var ctx = canvas.getContext("2d");
+          if (!ctx) {
+            resolve({
+              dataUrl: rawUrl,
+              origKb: Math.max(1, Math.round(file.size / 1024)),
+              compKb: Math.max(1, Math.round((rawUrl.length * 0.75) / 1024)),
+              width: natW,
+              height: natH,
+            });
+            return;
+          }
+          ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+          var keepAlpha = file.type === "image/png" || file.type === "image/webp" || file.type === "image/svg+xml";
+          var outMime = keepAlpha ? "image/png" : "image/jpeg";
+          var dataUrl = outMime === "image/png" ? canvas.toDataURL("image/png") : canvas.toDataURL("image/jpeg", quality);
+          resolve({
+            dataUrl: dataUrl,
+            origKb: Math.max(1, Math.round(file.size / 1024)),
+            compKb: Math.max(1, Math.round((dataUrl.length * 0.75) / 1024)),
+            width: canvas.width,
+            height: canvas.height,
+          });
+        };
+        img.onerror = function () {
+          if (/^data:image\/(png|jpeg|jpg|webp|gif|avif);base64,/i.test(rawUrl) && rawUrl.length < 4 * 1024 * 1024) {
+            resolve({
+              dataUrl: rawUrl,
+              origKb: Math.max(1, Math.round(file.size / 1024)),
+              compKb: Math.max(1, Math.round((rawUrl.length * 0.75) / 1024)),
+              width: maxDim,
+              height: maxDim,
+            });
+            return;
+          }
+          reject(new Error("image load failed"));
+        };
+        img.src = rawUrl;
+      });
+    });
+  }
+
+  function verifyImageUrlLoads(url) {
+    return new Promise(function (resolve) {
+      var probe = new Image();
+      var done = false;
+      var timer = setTimeout(function () {
+        if (!done) { done = true; resolve(false); }
+      }, 6000);
+      probe.onload = function () {
+        if (!done) { done = true; clearTimeout(timer); resolve(true); }
       };
-      img.onerror = function () {
-        URL.revokeObjectURL(url);
-        reject(new Error("image load failed"));
+      probe.onerror = function () {
+        if (!done) { done = true; clearTimeout(timer); resolve(false); }
       };
-      img.src = url;
+      probe.src = url;
     });
   }
 
@@ -140,14 +185,15 @@
     if (!container) return;
     var label = opts.label || "الصورة";
     var aspect = opts.aspect || "default"; // default | portrait | wide | square
-    var src = opts.src || "";
+    var src = safeUrl(opts.src || "") || (opts.src || "");
     var frame = normalizeFrame(opts.frame);
     var maxDim = opts.maxDim || 960;
-    var quality = opts.quality || 0.8;
+    var quality = opts.quality || 0.78;
     var compInfo = "";
+    var errInfo = "";
 
-    function emit() {
-      if (opts.onChange) opts.onChange(src, clone(frame));
+    function emit(meta) {
+      if (opts.onChange) opts.onChange(src, clone(frame), meta || {});
     }
 
     function draw() {
@@ -187,7 +233,8 @@
         '<option value="0.88"' + (quality === 0.88 ? " selected" : "") + '>88% (جودة فائقة)</option>' +
         "</select></label>" +
         "</div>" +
-        (compInfo ? '<div class="s-hint" style="color:var(--sage);font-weight:700">' + esc(compInfo) + "</div>" : "") +
+        (compInfo ? '<div class="s-hint" data-ie-info style="color:var(--sage);font-weight:700">' + esc(compInfo) + "</div>" : "") +
+        (errInfo ? '<div class="s-hint" data-ie-err style="color:#a12626;font-weight:700">' + esc(errInfo) + "</div>" : "") +
         '<label class="s-field"><span>رابط الصورة المباشر (أو مسار من public)</span>' +
         '<input class="field" dir="ltr" data-ie-url value="' + esc(src.startsWith("data:") ? "" : src) + '" placeholder="/public/portraits/... أو https://..."></label>' +
         (safeSrc
@@ -208,33 +255,60 @@
           : "") +
         "</div>";
 
+      var liveImg = container.querySelector("[data-ie-img]");
+      if (liveImg) {
+        liveImg.addEventListener("error", function () {
+          errInfo = "تعذر تحميل عرض الصورة من المسار الحالي — يمكنك رفع الصورة مباشرة من جهازك.";
+          var errEl = container.querySelector("[data-ie-err]");
+          if (errEl) errEl.textContent = errInfo;
+        });
+      }
+
       var fileIn = container.querySelector("[data-ie-file]");
       if (fileIn) {
         fileIn.addEventListener("change", function () {
           var f = fileIn.files && fileIn.files[0];
           if (!f) return;
-          compInfo = "جارٍ ضغط الصورة ورفعها إلى الموقع…";
+          errInfo = "";
+          compInfo = "جارٍ تجهيز الصورة وضغطها…";
           draw();
           compressImageFile(f, maxDim, quality)
             .then(function (res) {
+              // Show compressed image immediately so preview never fails
+              src = res.dataUrl;
+              compInfo = "تم تجهيز الصورة (" + res.compKb + " KB) — جارٍ حفظها على الخادم…";
+              emit({ uploaded: true });
+              draw();
+
               return apiFetch("/api/upload/image", {
                 method: "POST",
                 body: JSON.stringify({ filename: f.name, dataUrl: res.dataUrl }),
               }).then(function (up) {
                 if (up.ok && up.data && up.data.url) {
-                  src = up.data.url;
-                  compInfo = "تم رفع الصورة للموقع وضبطها: " + res.origKb + " KB ← " + (up.data.sizeKb || res.compKb) + " KB (" + res.width + "×" + res.height + ")";
-                } else {
-                  src = res.dataUrl;
-                  compInfo = "تم ضغط الصورة (" + res.compKb + " KB) — سيتم تضمينها عند النشر.";
+                  return verifyImageUrlLoads(up.data.url).then(function (loads) {
+                    if (loads) {
+                      src = up.data.url;
+                      compInfo = "تم رفع الصورة وعرضها بنجاح: " + res.origKb + " KB ← " + (up.data.sizeKb || res.compKb) + " KB (" + res.width + "×" + res.height + ")";
+                      emit({ uploaded: true });
+                      draw();
+                    } else {
+                      src = res.dataUrl;
+                      compInfo = "تم ضغط الصورة وعرضها بنجاح (" + res.compKb + " KB).";
+                      emit({ uploaded: true });
+                      draw();
+                    }
+                  });
                 }
-                emit();
+                src = res.dataUrl;
+                compInfo = "تم ضغط الصورة وعرضها (" + res.compKb + " KB) — سيتم نشرها عند الحفظ.";
+                emit({ uploaded: true });
                 draw();
               });
             })
             .catch(function () {
               compInfo = "";
-              setStatus("تعذر قراءة أو رفع ملف الصورة.", true);
+              errInfo = "تعذر قراءة ملف الصورة. تأكد من أن الملف صورة صالحة (JPG / PNG / WEBP).";
+              setStatus("تعذر قراءة ملف الصورة.", true);
               draw();
             });
         });
@@ -250,7 +324,8 @@
         clearBtn.addEventListener("click", function () {
           src = "";
           compInfo = "";
-          emit();
+          errInfo = "";
+          emit({ cleared: true });
           draw();
         });
       }
@@ -258,11 +333,16 @@
       var urlIn = container.querySelector("[data-ie-url]");
       if (urlIn) {
         urlIn.addEventListener("input", function () {
-          src = urlIn.value.trim();
+          src = safeUrl(urlIn.value.trim()) || urlIn.value.trim();
           compInfo = "";
+          errInfo = "";
           emit();
         });
-        urlIn.addEventListener("change", draw);
+        urlIn.addEventListener("change", function () {
+          src = safeUrl(urlIn.value.trim()) || "";
+          emit();
+          draw();
+        });
       }
 
       function syncLiveImg() {
@@ -484,28 +564,287 @@
       });
   }
 
-  function restoreDefaults() {
-    if (busy || !authToken) return;
-    busy = true;
-    setStatus("جارٍ استعادة الإعدادات الأصلية…", false);
-    apiFetch("/api/site", { method: "DELETE" })
-      .then(function (resp) {
-        if (resp.status === 401) {
-          authToken = null;
-          renderLogin("انتهت صلاحية الجلسة.");
-          return;
-        }
-        draft = window.cloneArchive(BASE);
-        dirty = false;
-        setStatus("تمت استعادة النسخة الأصلية للموقع.", false);
-        renderDashboard();
-      })
-      .catch(function () {
-        setStatus("تعذر استعادة الأصل.", true);
-      })
-      .finally(function () {
-        busy = false;
+  // ---- Site-Wide Automatic Bilingual Translation ----
+  function collectTranslationSlots(obj, fromLang, toLang, overwriteAll) {
+    var slots = [];
+
+    function pushBi(targetObj, key) {
+      if (!targetObj || typeof targetObj !== "object") return;
+      if (key !== undefined) {
+        var holder = targetObj[key];
+        if (!holder || typeof holder !== "object") return;
+        targetObj = holder;
+      }
+      var src = String(targetObj[fromLang] || "").trim();
+      var dst = String(targetObj[toLang] || "").trim();
+      if (!src) return;
+      if (!overwriteAll && dst) return;
+      slots.push({
+        text: src,
+        apply: function (translated) {
+          targetObj[toLang] = translated;
+        },
       });
+    }
+
+    function pushParallelArray(objPair) {
+      if (!objPair || !Array.isArray(objPair[fromLang])) return;
+      if (!Array.isArray(objPair[toLang])) objPair[toLang] = [];
+      objPair[fromLang].forEach(function (srcRaw, idx) {
+        var src = String(srcRaw || "").trim();
+        var dst = String(objPair[toLang][idx] || "").trim();
+        if (!src) return;
+        if (!overwriteAll && dst) return;
+        slots.push({
+          text: src,
+          apply: function (translated) {
+            objPair[toLang][idx] = translated;
+          },
+        });
+      });
+    }
+
+    if (obj.person) {
+      ["name", "fullName", "tagline", "intro", "aboutBio", "footerNote", "portraitBadge", "portraitTitle", "portraitSubtitle"].forEach(function (k) {
+        pushBi(obj.person, k);
+      });
+      if (obj.person.officeSection) {
+        ["eyebrow", "title", "body"].forEach(function (k) { pushBi(obj.person.officeSection, k); });
+      }
+      if (obj.person.centerSection) {
+        ["eyebrow", "title", "body"].forEach(function (k) { pushBi(obj.person.centerSection, k); });
+      }
+      (obj.person.heroChips || []).forEach(function (chip) { pushBi(chip); });
+      (obj.person.stats || []).forEach(function (st) {
+        pushBi(st.n);
+        pushBi(st.l);
+      });
+    }
+
+    if (obj.heroOverlay) {
+      ["badge", "title", "subtitle"].forEach(function (k) { pushBi(obj.heroOverlay, k); });
+    }
+    (obj.heroSlides || []).forEach(function (s) {
+      ["alt", "badge", "title", "subtitle"].forEach(function (k) { pushBi(s, k); });
+    });
+    (obj.categories || []).forEach(function (c) { pushBi(c.title); });
+    (obj.works || []).forEach(function (w) {
+      ["title", "publisher", "blurb"].forEach(function (k) { pushBi(w, k); });
+    });
+    (obj.articles || []).forEach(function (a) {
+      ["title", "outlet", "excerpt"].forEach(function (k) { pushBi(a, k); });
+      (a.body || []).forEach(function (p) { pushBi(p); });
+    });
+    (obj.gatherings || []).forEach(function (g) {
+      ["title", "place", "summary"].forEach(function (k) { pushBi(g, k); });
+    });
+    (obj.services || []).forEach(function (sv) {
+      ["title", "summary"].forEach(function (k) { pushBi(sv, k); });
+    });
+    (obj.awards || []).forEach(function (aw) { pushBi(aw.title); });
+    (obj.education || []).forEach(function (ed) {
+      pushBi(ed.title);
+      pushBi(ed.detail);
+    });
+    (obj.roles || []).forEach(function (r) { pushBi(r); });
+    (obj.socials || []).forEach(function (sc) { pushBi(sc.title); });
+
+    if (obj.ask) {
+      ["badge", "title", "subtitle"].forEach(function (k) { pushBi(obj.ask, k); });
+      pushParallelArray(obj.ask.prompts);
+    }
+    if (obj.facts) {
+      pushParallelArray(obj.facts);
+    }
+
+    if (obj.seo) {
+      ["metaTitle", "titleTemplate", "metaDescription"].forEach(function (k) { pushBi(obj.seo, k); });
+      pushParallelArray(obj.seo.keywords);
+      if (obj.seo.schema) {
+        ["personName", "jobTitle", "locality", "country"].forEach(function (k) { pushBi(obj.seo.schema, k); });
+        pushParallelArray(obj.seo.schema.knowsAbout);
+      }
+    }
+
+    if (obj.brand) {
+      ["siteName", "siteBadge", "siteTagline", "headerLabel", "footerNote", "ogImageAlt", "ogTitle", "ogDescription"].forEach(function (k) {
+        pushBi(obj.brand, k);
+      });
+    }
+
+    if (obj.ui) {
+      Object.keys(obj.ui).forEach(function (k) {
+        if (k === "nav" && obj.ui.nav) {
+          Object.keys(obj.ui.nav).forEach(function (nk) { pushBi(obj.ui.nav[nk]); });
+        } else {
+          pushBi(obj.ui, k);
+        }
+      });
+    }
+
+    return slots;
+  }
+
+  function openTranslateModal() {
+    var existing = document.getElementById("translate-modal-backdrop");
+    if (existing) existing.remove();
+
+    var backdrop = document.createElement("div");
+    backdrop.id = "translate-modal-backdrop";
+    backdrop.className = "studio-modal-backdrop";
+    backdrop.innerHTML =
+      '<div class="studio-modal" role="dialog" aria-modal="true" aria-labelledby="tr-modal-title">' +
+      '<div class="panel-head"><h3 id="tr-modal-title" style="margin:0">ترجمة محتوى الموقع وتسكينه تلقائياً</h3>' +
+      '<button type="button" class="btn-sm" id="tr-close">إغلاق</button></div>' +
+      '<p class="panel-sub" style="margin:0">تترجم هذه الأداة جميع نصوص الموقع (الهيرو، السيرة، المؤلفات، المقالات، المؤتمرات، الاستشارات، الـ SEO، وبطاقة المشاركة) وتضع كل نص مترجم في موضعه الدقيق.</p>' +
+      '<label class="s-field"><span>اتجاه الترجمة</span>' +
+      '<select class="field" id="tr-dir">' +
+      '<option value="ar-en">من العربية إلى الإنجليزية (تسكين النصوص الإنجليزية)</option>' +
+      '<option value="en-ar">من الإنجليزية إلى العربية (تسكين النصوص العربية)</option>' +
+      "</select></label>" +
+      '<label class="s-field"><span>نطاق الترجمة</span>' +
+      '<select class="field" id="tr-mode">' +
+      '<option value="all">ترجمة وتحديث كافة محتويات الموقع بالكامل</option>' +
+      '<option value="empty">ترجمة الحقول الفارغة فقط</option>' +
+      "</select></label>" +
+      '<div class="s-hint" id="tr-count-hint"></div>' +
+      '<div id="tr-progress-wrap" class="hidden" style="display:grid;gap:0.45rem">' +
+      '<div class="studio-progress-track"><div class="studio-progress-bar" id="tr-progress-bar"></div></div>' +
+      '<div class="s-hint" id="tr-progress-text" style="font-weight:700;color:var(--sage)"></div>' +
+      "</div>" +
+      '<div class="row-actions" style="justify-content:flex-end">' +
+      '<button type="button" class="pill pill-quiet" id="tr-cancel">إلغاء</button>' +
+      '<button type="button" class="pill pill-sage" id="tr-start">بدء ترجمة الموقع وتسكين المحتوى</button>' +
+      "</div>" +
+      "</div>";
+
+    document.body.appendChild(backdrop);
+
+    var dirSel = document.getElementById("tr-dir");
+    var modeSel = document.getElementById("tr-mode");
+    var countHint = document.getElementById("tr-count-hint");
+    var startBtn = document.getElementById("tr-start");
+    var closeBtn = document.getElementById("tr-close");
+    var cancelBtn = document.getElementById("tr-cancel");
+    var progWrap = document.getElementById("tr-progress-wrap");
+    var progBar = document.getElementById("tr-progress-bar");
+    var progText = document.getElementById("tr-progress-text");
+    var running = false;
+
+    function getParams() {
+      var fromLang = dirSel.value === "en-ar" ? "en" : "ar";
+      var toLang = fromLang === "ar" ? "en" : "ar";
+      var overwriteAll = modeSel.value === "all";
+      return { fromLang: fromLang, toLang: toLang, overwriteAll: overwriteAll };
+    }
+
+    function refreshPreviewCount() {
+      var p = getParams();
+      var slots = collectTranslationSlots(draft, p.fromLang, p.toLang, p.overwriteAll);
+      if (!slots.length) {
+        countHint.textContent = "جميع الحقول في الاتجاه المحدد مترجمة بالفعل.";
+        startBtn.disabled = true;
+      } else {
+        countHint.textContent = "سيتم ترجمة وتسكين " + slots.length + " نصاً في جميع أقسام الموقع.";
+        startBtn.disabled = false;
+      }
+    }
+
+    dirSel.addEventListener("change", refreshPreviewCount);
+    modeSel.addEventListener("change", refreshPreviewCount);
+    refreshPreviewCount();
+
+    function closeModal() {
+      if (running) return;
+      backdrop.remove();
+    }
+    closeBtn.addEventListener("click", closeModal);
+    cancelBtn.addEventListener("click", closeModal);
+    backdrop.addEventListener("click", function (e) {
+      if (e.target === backdrop) closeModal();
+    });
+
+    startBtn.addEventListener("click", async function () {
+      if (running) return;
+      var p = getParams();
+      var slots = collectTranslationSlots(draft, p.fromLang, p.toLang, p.overwriteAll);
+      if (!slots.length) return;
+
+      running = true;
+      startBtn.disabled = true;
+      dirSel.disabled = true;
+      modeSel.disabled = true;
+      closeBtn.disabled = true;
+      cancelBtn.disabled = true;
+      progWrap.classList.remove("hidden");
+      progWrap.style.display = "grid";
+
+      // Deduplicate identical strings so each unique phrase is translated once
+      var uniqueMap = Object.create(null);
+      var uniqueList = [];
+      slots.forEach(function (sl) {
+        if (!(sl.text in uniqueMap)) {
+          uniqueMap[sl.text] = uniqueList.length;
+          uniqueList.push(sl.text);
+        }
+      });
+
+      var translatedUnique = new Array(uniqueList.length);
+      var batchSize = 35;
+      var lastEngine = "";
+      try {
+        for (var start = 0; start < uniqueList.length; start += batchSize) {
+          var batch = uniqueList.slice(start, start + batchSize);
+          var pctBefore = Math.round((start / uniqueList.length) * 100);
+          progBar.style.width = pctBefore + "%";
+          progText.textContent = "جارٍ الترجمة: " + start + " من " + uniqueList.length + " نص فريد…";
+
+          var resp = await apiFetch("/api/translate", {
+            method: "POST",
+            body: JSON.stringify({ texts: batch, from: p.fromLang, to: p.toLang }),
+          });
+          if (resp.status === 401) {
+            running = false;
+            backdrop.remove();
+            authToken = null;
+            renderLogin("انتهت صلاحية الجلسة. أعد تسجيل الدخول.");
+            return;
+          }
+          if (!resp.ok || !resp.data || !Array.isArray(resp.data.translations)) {
+            throw new Error("translation_failed");
+          }
+          lastEngine = resp.data.engine || lastEngine;
+          for (var k = 0; k < batch.length; k++) {
+            translatedUnique[start + k] = resp.data.translations[k] || batch[k];
+          }
+        }
+
+        // Apply every translated string to its exact target slot in draft
+        slots.forEach(function (sl) {
+          var idx = uniqueMap[sl.text];
+          sl.apply(translatedUnique[idx]);
+        });
+
+        progBar.style.width = "100%";
+        var engineLabel = lastEngine === "gemini" ? "Gemini AI" : lastEngine === "mymemory" ? "MyMemory" : "المترجم الآلي";
+        progText.textContent = "تمت ترجمة وتسكين " + slots.length + " موضع بنجاح (" + engineLabel + ").";
+        running = false;
+        markDirty("تمت ترجمة المحتوى وتسكينه — اضغط «حفظ ونشر للزوّار» لاعتمادها على الموقع.");
+        setTimeout(function () {
+          backdrop.remove();
+          renderDashboard();
+        }, 650);
+      } catch {
+        running = false;
+        startBtn.disabled = false;
+        dirSel.disabled = false;
+        modeSel.disabled = false;
+        closeBtn.disabled = false;
+        cancelBtn.disabled = false;
+        progText.style.color = "#a12626";
+        progText.textContent = "تعذر إتمام بعض طلبات الترجمة. تحقق من الاتصال ثم حاول مجدداً.";
+      }
+    });
   }
 
   // ---- Dashboard Navigation ----
@@ -561,8 +900,8 @@
       "</div>" +
       '<div class="studio-topbar-actions">' +
       '<a class="pill pill-quiet" href="/" target="_blank" rel="noopener">معاينة الموقع ↗</a>' +
+      '<button type="button" class="pill pill-primary" id="btn-translate">ترجمة الموقع</button>' +
       '<button type="button" class="pill pill-sage" id="btn-publish">حفظ ونشر للزوّار</button>' +
-      '<button type="button" class="pill pill-quiet" id="btn-restore">استعادة الأصل</button>' +
       '<button type="button" class="pill pill-quiet" id="btn-logout">خروج</button>' +
       "</div>" +
       "</header>" +
@@ -577,8 +916,8 @@
       });
     });
 
+    document.getElementById("btn-translate").addEventListener("click", openTranslateModal);
     document.getElementById("btn-publish").addEventListener("click", publishToServer);
-    document.getElementById("btn-restore").addEventListener("click", restoreDefaults);
     document.getElementById("btn-logout").addEventListener("click", function () {
       authToken = null;
       authUsername = "";
@@ -660,7 +999,7 @@
       '<label class="s-field"><span>Subtitle (EN)</span><input class="field" dir="ltr" id="ov-sub-en" value="' + esc(ov.subtitle.en) + '"></label>' +
       "</div></div>" +
       '<div><p class="s-hint" style="margin:0 0 0.5rem">معاينة حية لمظهر النص أسفل الصورة:</p>' +
-      '<div class="hero-mini-preview"><img src="' + esc(firstSlideSrc) + '" alt="معاينة">' +
+      '<div class="hero-mini-preview"><img id="ov-mini-preview-img" src="' + esc(firstSlideSrc) + '" alt="معاينة">' +
       '<div class="hero-mini-card" id="ov-mini-card" style="background:rgb(44 40 36 / ' + alpha.toFixed(2) + ');border:1px solid rgb(255 255 255 / ' + (alpha * 0.25).toFixed(2) + ');backdrop-filter:blur(6px)">' +
       '<div style="font-size:0.72rem;opacity:0.9" id="ov-mini-badge">' + esc((slides[0] && slides[0].badge && slides[0].badge.ar) || ov.badge.ar) + "</div>" +
       '<div style="font-weight:800;font-size:1rem;margin-top:0.15rem" id="ov-mini-title">' + esc((slides[0] && slides[0].title && slides[0].title.ar) || ov.title.ar) + "</div>" +
@@ -778,6 +1117,13 @@
         onChange: function (nextSrc, nextFrame) {
           draft.heroSlides[i].src = nextSrc;
           draft.heroSlides[i].frame = nextFrame;
+          if (i === 0) {
+            var miniImg = document.getElementById("ov-mini-preview-img");
+            if (miniImg && safeUrl(nextSrc)) {
+              miniImg.src = safeUrl(nextSrc);
+              miniImg.setAttribute("style", frameCss(nextFrame));
+            }
+          }
           markDirty();
         },
       });
@@ -1927,9 +2273,14 @@
       maxDim: 640,
       src: b.logoUrl || "/public/assets/aistudio/icon_76793ea4.jpg",
       frame: b.logoFrame || { x: 50, y: 50, scale: 1, fit: "cover" },
-      onChange: function (src, frame) {
+      onChange: function (src, frame, meta) {
         b.logoUrl = src;
         b.logoFrame = frame;
+        if (meta && meta.uploaded && src) {
+          b.showLogoInHeader = true;
+          var chk = document.getElementById("br-show-logo");
+          if (chk) chk.checked = true;
+        }
         markDirty();
       },
     });
