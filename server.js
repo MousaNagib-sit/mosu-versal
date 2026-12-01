@@ -22,6 +22,15 @@ const globalSecretRef = globalThis;
 function getSessionSecret() {
   const configured = String(process.env.ADMIN_SESSION_SECRET || "").trim();
   if (configured) return configured;
+  const blobToken = String(process.env.BLOB_READ_WRITE_TOKEN || "").trim();
+  if (blobToken) {
+    // Stable across serverless instances: derive the session secret from the
+    // durable store's token (server-only, already provisioned), so an admin
+    // token issued by one instance verifies on every other instance. Without
+    // this, each instance generated its own random secret and saves were
+    // intermittently rejected with 401, logging the admin out mid-publish.
+    return createHmac("sha256", blobToken).update("mosu-nagib:admin-session:v1").digest("hex");
+  }
   if (!globalSecretRef.__mnmAdminSessionSecret__) {
     globalSecretRef.__mnmAdminSessionSecret__ = randomBytes(32).toString("hex");
   }
