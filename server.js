@@ -4,6 +4,7 @@ import path from "node:path";
 import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { GoogleGenAI, Type } from "@google/genai";
+import { put as blobPut, get as blobGet } from "@vercel/blob";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -96,32 +97,45 @@ function requireAdmin(req, res, next) {
   return next();
 }
 
-// ---- Persistence Layer (storage/site-state.json with /tmp fallback) ----
+// ---- Persistence Layer ----
+// Durable mode: Vercel Blob (private store) holds the single shared state
+// file, so a publish survives cold starts, new serverless instances and
+// redeploys. Without BLOB_READ_WRITE_TOKEN (local development) it falls back
+// to the previous file behaviour (storage/site-state.json, then /tmp).
 const PRIMARY_STATE_FILE = path.join(__dirname, "storage", "site-state.json");
 const FALLBACK_STATE_FILE = "/tmp/mosu-site-state.json";
+const SEED_STATE_FILE = path.join(__dirname, "state-seed.json");
+const BLOB_STATE_PATH = "state/site-state.json";
 
-function readState() {
+function blobEnabled() {
+  return Boolean(String(process.env.BLOB_READ_WRITE_TOKEN || "").trim());
+}
+
+function normalizeState(parsed) {
+  const p = parsed && typeof parsed === "object" ? parsed : {};
+  return {
+    siteOverride: p.siteOverride && typeof p.siteOverride === "object" ? p.siteOverride : null,
+    consultations: Array.isArray(p.consultations) ? p.consultations : [],
+    media: p.media && typeof p.media === "object" && !Array.isArray(p.media) ? p.media : {},
+    updatedAt: p.updatedAt || null,
+    updatedBy: p.updatedBy || null,
+  };
+}
+
+function readStateFile() {
   for (const file of [PRIMARY_STATE_FILE, FALLBACK_STATE_FILE]) {
     try {
       if (fs.existsSync(file)) {
-        const raw = fs.readFileSync(file, "utf8");
-        const parsed = JSON.parse(raw);
-        return {
-          siteOverride: parsed.siteOverride && typeof parsed.siteOverride === "object" ? parsed.siteOverride : null,
-          consultations: Array.isArray(parsed.consultations) ? parsed.consultations : [],
-          media: parsed.media && typeof parsed.media === "object" && !Array.isArray(parsed.media) ? parsed.media : {},
-          updatedAt: parsed.updatedAt || null,
-          updatedBy: parsed.updatedBy || null,
-        };
+        return normalizeState(JSON.parse(fs.readFileSync(file, "utf8")));
       }
     } catch {
       // try next path
     }
   }
-  return { siteOverride: null, consultations: [], media: {}, updatedAt: null, updatedBy: null };
+  return normalizeState(null);
 }
 
-function writeState(nextState) {
+function writeStateFile(nextState) {
   const serialized = JSON.stringify(nextState, null, 2);
   for (const file of [PRIMARY_STATE_FILE, FALLBACK_STATE_FILE]) {
     try {
@@ -136,6 +150,111 @@ function writeState(nextState) {
     }
   }
   return false;
+}
+
+async function streamToBuffer(stream) {
+  const chunks = [];
+  for await (const chunk of stream) {
+    chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+  }
+  return Buffer.concat(chunks);
+}
+
+async function getBlobBuffer(pathname) {
+  if (!blobEnabled()) return null;
+  try {
+    const result = await blobGet(pathname, { access: "private" });
+    if (!result || !result.stream) return null;
+    return await streamToBuffer(result.stream);
+  } catch {
+    return null;
+  }
+}
+
+async function putBlobBuffer(pathname, buffer, contentType, cacheControlMaxAge) {
+  if (!blobEnabled()) return false;
+  try {
+    await blobPut(pathname, buffer, {
+      access: "private",
+      addRandomSuffix: false,
+      allowOverwrite: true,
+      contentType: contentType || "application/octet-stream",
+      cacheControlMaxAge: typeof cacheControlMaxAge === "number" ? cacheControlMaxAge : 0,
+    });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+let stateCache = null;
+let stateLoadPromise = null;
+
+async function loadStateFromSources() {
+  if (blobEnabled()) {
+    const buf = await getBlobBuffer(BLOB_STATE_PATH);
+    if (buf) {
+      try {
+        return normalizeState(JSON.parse(buf.toString("utf8")));
+      } catch {
+        // fall through to seed / file
+      }
+    }
+    // First run on durable storage: seed from the state captured from the
+    // previous deployment (state-seed.json) and persist it to Blob.
+    try {
+      if (fs.existsSync(SEED_STATE_FILE)) {
+        const seeded = normalizeState(JSON.parse(fs.readFileSync(SEED_STATE_FILE, "utf8")));
+        if (seeded.siteOverride) {
+          await putBlobBuffer(
+            BLOB_STATE_PATH,
+            Buffer.from(JSON.stringify(seeded, null, 2), "utf8"),
+            "application/json",
+            0
+          );
+          return seeded;
+        }
+      }
+    } catch {
+      // fall through
+    }
+  }
+  return readStateFile();
+}
+
+function ensureStateLoaded() {
+  if (stateCache) return Promise.resolve(stateCache);
+  if (!stateLoadPromise) {
+    stateLoadPromise = loadStateFromSources()
+      .then((loaded) => {
+        stateCache = loaded;
+        return loaded;
+      })
+      .catch(() => {
+        stateCache = readStateFile();
+        return stateCache;
+      });
+  }
+  return stateLoadPromise;
+}
+
+function readState() {
+  return stateCache || readStateFile();
+}
+
+async function writeState(nextState) {
+  stateCache = nextState;
+  const fileOk = writeStateFile(nextState);
+  if (blobEnabled()) {
+    const blobOk = await putBlobBuffer(
+      BLOB_STATE_PATH,
+      Buffer.from(JSON.stringify(nextState, null, 2), "utf8"),
+      "application/json",
+      0
+    );
+    return blobOk || fileOk;
+  }
+  return fileOk;
 }
 
 // ---- Uploads Layer (storage/uploads with /tmp fallback) ----
@@ -359,6 +478,16 @@ app.use("/public", express.static(path.join(__dirname, "public")));
 app.use("/assets", express.static(path.join(__dirname, "public", "assets")));
 app.use(express.static(path.join(__dirname, "public")));
 
+// Hydrate the shared site state (durable Blob when configured) before any route reads it.
+app.use(async (_req, _res, next) => {
+  try {
+    await ensureStateLoaded();
+  } catch {
+    // state falls back to file defaults inside readState()
+  }
+  next();
+});
+
 // ---- Auth API ----
 app.post("/api/auth/login", (req, res) => {
   const { username, password } = req.body || {};
@@ -390,10 +519,12 @@ app.get("/api/site", (_req, res) => {
     override: state.siteOverride,
     updatedAt: state.updatedAt,
     updatedBy: state.updatedBy,
+    storage: blobEnabled() ? "blob" : "file",
+    durable: blobEnabled(),
   });
 });
 
-function handleSaveSite(req, res) {
+async function handleSaveSite(req, res) {
   const payload = req.body?.data;
   if (!payload || typeof payload !== "object" || Array.isArray(payload)) {
     return res.status(400).json({ ok: false, error: "invalid_payload" });
@@ -409,7 +540,7 @@ function handleSaveSite(req, res) {
     updatedAt: new Date().toISOString(),
     updatedBy: req.admin.username,
   };
-  if (!writeState(nextState)) {
+  if (!(await writeState(nextState))) {
     return res.status(500).json({ ok: false, error: "storage_write_failed" });
   }
   return res.json({ ok: true, updatedAt: nextState.updatedAt, updatedBy: nextState.updatedBy });
@@ -418,7 +549,7 @@ function handleSaveSite(req, res) {
 app.put("/api/site", requireAdmin, handleSaveSite);
 app.post("/api/site", requireAdmin, handleSaveSite);
 
-app.delete("/api/site", requireAdmin, (_req, res) => {
+app.delete("/api/site", requireAdmin, async (_req, res) => {
   const state = readState();
   const nextState = {
     ...state,
@@ -426,7 +557,7 @@ app.delete("/api/site", requireAdmin, (_req, res) => {
     updatedAt: new Date().toISOString(),
     updatedBy: null,
   };
-  writeState(nextState);
+  await writeState(nextState);
   res.json({ ok: true });
 });
 
@@ -440,7 +571,7 @@ const ALLOWED_IMAGE_MIMES = new Map([
   ["image/avif", "avif"],
 ]);
 
-app.post("/api/upload/image", express.json({ limit: "14mb" }), requireAdmin, (req, res) => {
+app.post("/api/upload/image", express.json({ limit: "14mb" }), requireAdmin, async (req, res) => {
   const dataUrl = String(req.body?.dataUrl || "");
   const match = /^data:(image\/[a-zA-Z0-9+.-]+);base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
   if (!match) {
@@ -457,6 +588,7 @@ app.post("/api/upload/image", express.json({ limit: "14mb" }), requireAdmin, (re
   }
   const safeName = `img-${Date.now()}-${randomUUID().slice(0, 8)}.${ext}`;
   const diskSaved = writeUploadAtomic("images", safeName, buffer);
+  const blobSaved = await putBlobBuffer(`uploads/images/${safeName}`, buffer, mime, 31536000);
 
   // Also persist compressed media fallback in state so images survive container restarts & serverless invocations
   let stateSaved = false;
@@ -469,10 +601,10 @@ app.post("/api/upload/image", express.json({ limit: "14mb" }), requireAdmin, (re
         delete media[oldKey];
       }
     }
-    stateSaved = writeState({ ...state, media });
+    stateSaved = await writeState({ ...state, media });
   }
 
-  if (!diskSaved && !stateSaved) {
+  if (!diskSaved && !blobSaved && !stateSaved) {
     return res.status(500).json({ ok: false, error: "upload_write_failed" });
   }
   return res.json({
@@ -482,7 +614,7 @@ app.post("/api/upload/image", express.json({ limit: "14mb" }), requireAdmin, (re
   });
 });
 
-app.post("/api/upload/pdf", express.json({ limit: "26mb" }), requireAdmin, (req, res) => {
+app.post("/api/upload/pdf", express.json({ limit: "26mb" }), requireAdmin, async (req, res) => {
   const dataUrl = String(req.body?.dataUrl || "");
   const rawName = String(req.body?.filename || "book.pdf").trim();
   const match = /^data:application\/pdf;base64,([A-Za-z0-9+/=]+)$/.exec(dataUrl);
@@ -503,7 +635,9 @@ app.post("/api/upload/pdf", express.json({ limit: "26mb" }), requireAdmin, (req,
     .replace(/^-+|-+$/g, "")
     .slice(0, 32) || "book";
   const safeName = `${slugBase}-${Date.now()}-${randomUUID().slice(0, 6)}.pdf`;
-  if (!writeUploadAtomic("pdfs", safeName, buffer)) {
+  const pdfDiskSaved = writeUploadAtomic("pdfs", safeName, buffer);
+  const pdfBlobSaved = await putBlobBuffer(`uploads/pdfs/${safeName}`, buffer, "application/pdf", 31536000);
+  if (!pdfDiskSaved && !pdfBlobSaved) {
     return res.status(500).json({ ok: false, error: "upload_write_failed" });
   }
   return res.json({
@@ -525,7 +659,7 @@ const SERVE_MIME_BY_EXT = {
   ".pdf": "application/pdf",
 };
 
-app.get("/uploads/:kind/:file", (req, res) => {
+app.get("/uploads/:kind/:file", async (req, res) => {
   const { kind, file } = req.params;
   if (kind !== "images" && kind !== "pdfs") {
     return res.status(404).end();
@@ -542,6 +676,19 @@ app.get("/uploads/:kind/:file", (req, res) => {
       res.setHeader("Content-Disposition", `${disposition}; filename="${file}"`);
     }
     return res.sendFile(resolved);
+  }
+  const blobBuf = await getBlobBuffer(`uploads/${kind}/${file}`);
+  if (blobBuf) {
+    const ext = path.extname(file).toLowerCase();
+    const mime = SERVE_MIME_BY_EXT[ext] || "application/octet-stream";
+    res.setHeader("Content-Type", mime);
+    res.setHeader("X-Content-Type-Options", "nosniff");
+    res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+    if (kind === "pdfs") {
+      const disposition = req.query.download === "1" ? "attachment" : "inline";
+      res.setHeader("Content-Disposition", `${disposition}; filename="${file}"`);
+    }
+    return res.send(blobBuf);
   }
   if (kind === "images" && /^[a-zA-Z0-9._-]+$/.test(file)) {
     const state = readState();
@@ -799,7 +946,7 @@ app.post("/api/consultations", async (req, res) => {
     ...state,
     consultations: [booking, ...state.consultations].slice(0, 500),
   };
-  if (!writeState(nextState)) {
+  if (!(await writeState(nextState))) {
     return res.status(500).json({ ok: false, error: "storage_write_failed" });
   }
 
@@ -819,7 +966,7 @@ app.get("/api/consultations", requireAdmin, (_req, res) => {
   res.json({ ok: true, rows: state.consultations });
 });
 
-app.patch("/api/consultations/:id", requireAdmin, (req, res) => {
+app.patch("/api/consultations/:id", requireAdmin, async (req, res) => {
   const { id } = req.params;
   const status = req.body?.status === "reviewed" ? "reviewed" : "new";
   const state = readState();
@@ -829,15 +976,15 @@ app.patch("/api/consultations/:id", requireAdmin, (req, res) => {
   }
   const updated = [...state.consultations];
   updated[idx] = { ...updated[idx], status };
-  writeState({ ...state, consultations: updated });
+  await writeState({ ...state, consultations: updated });
   return res.json({ ok: true });
 });
 
-app.delete("/api/consultations/:id", requireAdmin, (req, res) => {
+app.delete("/api/consultations/:id", requireAdmin, async (req, res) => {
   const { id } = req.params;
   const state = readState();
   const filtered = state.consultations.filter((c) => c.id !== id);
-  writeState({ ...state, consultations: filtered });
+  await writeState({ ...state, consultations: filtered });
   return res.json({ ok: true });
 });
 
