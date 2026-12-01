@@ -10,6 +10,8 @@
   var heroIdx = 0;
   var heroTimer = null;
 
+  var SUPERVISOR_WHATSAPP = "201003188501";
+
   // Consultation booking state
   var selectedServiceSlug = "";
   var bookingState = {
@@ -17,7 +19,7 @@
     email: "",
     phone: "",
     whatsapp: "",
-    sameAsPhone: true,
+    sameAsPhone: false,
     preferredApp: "WhatsApp",
     preferredDate: new Date().toISOString().slice(0, 10),
     preferredTime: "",
@@ -26,6 +28,27 @@
     error: "",
     result: null,
   };
+
+  function buildWhatsappUrl(message) {
+    return "https://wa.me/" + SUPERVISOR_WHATSAPP + "?text=" + encodeURIComponent(String(message || ""));
+  }
+
+  function triggerWhatsappSend(message) {
+    var url = buildWhatsappUrl(message);
+    try {
+      var a = document.createElement("a");
+      a.href = url;
+      a.target = "_blank";
+      a.rel = "noopener noreferrer";
+      a.style.display = "none";
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    } catch {
+      // Fallback link remains visible inside confirmation panel
+    }
+    return url;
+  }
 
   var TIME_SLOTS = [
     { id: "morning", ar: "صباحاً (10:00 ص – 1:00 م)", en: "Morning (10:00 AM – 1:00 PM)" },
@@ -451,19 +474,39 @@
 
   function workCard(w) {
     var dlHref = safeUrl(w.downloadUrl || w.href);
+    var showDownload = w.showDownload !== false;
+    var showOrder = w.showOrder !== false;
     var isPdf = dlHref && (dlHref.indexOf("/uploads/pdfs/") !== -1 || /\.pdf(\?|$)/i.test(dlHref));
-    var dlLabel = isPdf
-      ? t(A.ui.downloadPdf) || (lang === "ar" ? "تحميل نسخة PDF" : "Download PDF")
-      : t(A.ui.downloadBook) || (lang === "ar" ? "تحميل الكتاب" : "Download book");
-    var link = dlHref
-      ? '<p><a class="pill pill-quiet work-dl" href="' +
-        esc(dlHref) +
-        '"' +
-        (isPdf ? ' download="' + esc(w.pdfName || (w.slug || "book") + ".pdf") + '"' : ' target="_blank" rel="noopener"') +
-        ">⬇ " +
-        esc(dlLabel) +
-        "</a></p>"
+    var dlLabel = t(A.ui.downloadBook) || (lang === "ar" ? "تحميل الكتاب" : "Download book");
+    var orderLabel = t(A.ui.orderBook) || (lang === "ar" ? "طلب الكتاب" : "Order book");
+
+    var dlBtn = "";
+    if (showDownload) {
+      dlBtn = dlHref
+        ? '<a class="pill pill-quiet work-dl" href="' +
+          esc(dlHref) +
+          '"' +
+          (isPdf ? ' download="' + esc(w.pdfName || (w.slug || "book") + ".pdf") + '"' : ' target="_blank" rel="noopener noreferrer"') +
+          ">⬇ " +
+          esc(dlLabel) +
+          "</a>"
+        : '<button type="button" class="pill pill-quiet work-dl" data-book-no-dl="' +
+          esc(w.slug) +
+          '">⬇ ' +
+          esc(dlLabel) +
+          "</button>";
+    }
+
+    var orderBtn = showOrder
+      ? '<button type="button" class="pill pill-primary work-order-btn" data-order-slug="' +
+        esc(w.slug) +
+        '">' +
+        esc(orderLabel) +
+        "</button>"
       : "";
+
+    var actionsHtml = dlBtn || orderBtn ? '<div class="work-actions">' + dlBtn + orderBtn + "</div>" : "";
+
     var coverSrc = safeUrl(w.cover);
     var cover = coverSrc
       ? '<div class="cover has-img"><img src="' +
@@ -490,9 +533,102 @@
       "</div><p>" +
       esc(t(w.blurb)) +
       "</p>" +
-      link +
+      actionsHtml +
+      '<div class="work-dl-note hidden" data-dl-note="' + esc(w.slug) + '"></div>' +
       "</article>"
     );
+  }
+
+  function openBookOrderModal(work) {
+    var existing = document.getElementById("book-order-backdrop");
+    if (existing) existing.remove();
+
+    var backdrop = document.createElement("div");
+    backdrop.id = "book-order-backdrop";
+    backdrop.className = "book-order-backdrop";
+    var bookTitle = t(work.title);
+    var dir = lang === "ar" ? "rtl" : "ltr";
+
+    backdrop.innerHTML =
+      '<div class="book-order-modal" dir="' + dir + '" role="dialog" aria-modal="true" aria-labelledby="bo-title">' +
+      '<div class="book-order-head">' +
+      '<div><div class="eyebrow" style="color:var(--sage);font-weight:800;font-size:0.82rem">' +
+      esc(lang === "ar" ? "طلب نسخة من الكتاب عبر واتساب" : "Order Book via WhatsApp") +
+      '</div><h3 id="bo-title">' + esc(bookTitle) + " (" + esc(work.year) + ")</h3></div>" +
+      '<button type="button" class="pill pill-quiet" style="min-height:2.1rem;padding:0.25rem 0.75rem;font-size:0.8rem" id="bo-close">' +
+      esc(lang === "ar" ? "إغلاق" : "Close") +
+      "</button></div>" +
+      '<form id="bo-form" style="display:grid;gap:0.85rem">' +
+      '<label class="form-field"><span>' + esc(lang === "ar" ? "عدد النسخ" : "Number of copies") + '</span>' +
+      '<input class="field" id="bo-copies" type="number" min="1" step="1" required value="1"></label>' +
+      '<label class="form-field"><span>' + esc(lang === "ar" ? "العنوان" : "Delivery address") + '</span>' +
+      '<textarea class="field" id="bo-address" rows="2" required placeholder="' +
+      esc(lang === "ar" ? "المحافظة، المدينة، الشارع، رقم العقار…" : "City, street, building details…") +
+      '"></textarea></label>' +
+      '<label class="form-field"><span>' + esc(lang === "ar" ? "رقم الهاتف" : "Phone number") + '</span>' +
+      '<input class="field" id="bo-phone" type="tel" dir="ltr" required placeholder="+20 1..."></label>' +
+      '<label class="form-field"><span>' + esc(lang === "ar" ? "رقم الواتساب" : "WhatsApp number") + '</span>' +
+      '<input class="field" id="bo-whatsapp" type="tel" dir="ltr" required placeholder="+20 1..."></label>' +
+      '<p class="form-error hidden" id="bo-error"></p>' +
+      '<div style="display:flex;gap:0.6rem;flex-wrap:wrap">' +
+      '<button type="submit" class="pill pill-primary">' +
+      esc(lang === "ar" ? "إرسال طلب الكتاب عبر واتساب ↗" : "Send book order via WhatsApp ↗") +
+      "</button>" +
+      '<button type="button" class="pill pill-quiet" id="bo-cancel">' +
+      esc(lang === "ar" ? "إلغاء" : "Cancel") +
+      "</button></div>" +
+      "</form>" +
+      '<div id="bo-confirm" class="consult-result hidden"></div>' +
+      "</div>";
+
+    document.body.appendChild(backdrop);
+
+    function closeModal() {
+      backdrop.remove();
+    }
+    document.getElementById("bo-close").addEventListener("click", closeModal);
+    document.getElementById("bo-cancel").addEventListener("click", closeModal);
+    backdrop.addEventListener("click", function (e) {
+      if (e.target === backdrop) closeModal();
+    });
+
+    document.getElementById("bo-form").addEventListener("submit", function (ev) {
+      ev.preventDefault();
+      var copies = parseInt(document.getElementById("bo-copies").value, 10) || 0;
+      var address = document.getElementById("bo-address").value.trim();
+      var phone = document.getElementById("bo-phone").value.trim();
+      var whatsapp = document.getElementById("bo-whatsapp").value.trim();
+      var errEl = document.getElementById("bo-error");
+
+      if (copies < 1 || address.length < 3 || phone.replace(/\D/g, "").length < 6 || whatsapp.replace(/\D/g, "").length < 6) {
+        errEl.textContent =
+          lang === "ar"
+            ? "يرجى إدخال عدد النسخ والعنوان ورقم الهاتف ورقم الواتساب بشكل صحيح."
+            : "Please complete copies, address, phone number, and WhatsApp number.";
+        errEl.classList.remove("hidden");
+        return;
+      }
+      errEl.classList.add("hidden");
+
+      var msg = [
+        lang === "ar" ? "طلب شراء/حجز كتاب من الموقع الرسمي" : "Book Order Request",
+        (lang === "ar" ? "الكتاب: " : "Book: ") + bookTitle + " (" + work.year + ")",
+        (lang === "ar" ? "عدد النسخ: " : "Copies: ") + copies,
+        (lang === "ar" ? "العنوان: " : "Address: ") + address,
+        (lang === "ar" ? "رقم الهاتف: " : "Phone: ") + phone,
+        (lang === "ar" ? "رقم الواتساب: " : "WhatsApp: ") + whatsapp,
+      ].join("\n");
+
+      var waUrl = triggerWhatsappSend(msg);
+      var confirmBox = document.getElementById("bo-confirm");
+      confirmBox.innerHTML =
+        "<h4>" + esc(lang === "ar" ? "تم تجهيز طلب الكتاب للإرسال عبر واتساب" : "Book order ready on WhatsApp") + "</h4>" +
+        "<pre>" + esc(msg) + "</pre>" +
+        '<p style="margin-top:0.85rem"><a class="pill pill-sage" href="' + esc(waUrl) + '" target="_blank" rel="noopener noreferrer">' +
+        esc(lang === "ar" ? "فتح واتساب لإرسال الطلب (+201003188501) ↗" : "Open WhatsApp to send (+201003188501) ↗") +
+        "</a></p>";
+      confirmBox.classList.remove("hidden");
+    });
   }
 
   function renderWorks() {
@@ -566,6 +702,32 @@
           workFilter = b.getAttribute("data-filter");
           worksExpanded = false;
           renderWorks();
+        });
+      });
+
+    el("works")
+      .querySelectorAll("[data-order-slug]")
+      .forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var slug = btn.getAttribute("data-order-slug");
+          var match = (A.works || []).filter(function (item) { return item.slug === slug; })[0];
+          if (match) openBookOrderModal(match);
+        });
+      });
+
+    el("works")
+      .querySelectorAll("[data-book-no-dl]")
+      .forEach(function (btn) {
+        btn.addEventListener("click", function () {
+          var slug = btn.getAttribute("data-book-no-dl");
+          var noteEl = el("works").querySelector('[data-dl-note="' + slug + '"]');
+          if (noteEl) {
+            noteEl.textContent =
+              lang === "ar"
+                ? "النسخة الإلكترونية غير متاحة حالياً — يمكنك طلب النسخة المطبوعة عبر زر «طلب الكتاب»."
+                : "Digital edition unavailable — you can request a copy via Order book.";
+            noteEl.classList.remove("hidden");
+          }
         });
       });
 
@@ -762,8 +924,14 @@
     var resultHtml = "";
     if (bookingState.result) {
       var r = bookingState.result;
+      var waBtn =
+        '<a class="pill pill-sage" href="' +
+        esc(r.whatsappUrl || buildWhatsappUrl(r.summaryText)) +
+        '" target="_blank" rel="noopener noreferrer">' +
+        esc(lang === "ar" ? "إرسال التفاصيل عبر واتساب (+201003188501) ↗" : "Send details via WhatsApp (+201003188501) ↗") +
+        "</a>";
       var mailBtn = r.recipientEmail
-        ? '<p style="margin-top:0.85rem"><a class="pill pill-sage" href="mailto:' +
+        ? '<a class="pill pill-quiet" href="mailto:' +
           encodeURIComponent(r.recipientEmail) +
           "?subject=" +
           encodeURIComponent((lang === "ar" ? "حجز استشارة: " : "Consultation booking: ") + r.serviceTitle) +
@@ -771,7 +939,7 @@
           encodeURIComponent(r.summaryText) +
           '">' +
           esc(lang === "ar" ? "إرسال نسخة عبر البريد الإلكتروني" : "Send copy via email") +
-          "</a></p>"
+          "</a>"
         : "";
       resultHtml =
         '<div class="consult-result"><h4>' +
@@ -784,9 +952,10 @@
         esc(r.message) +
         "</p><pre>" +
         esc(r.summaryText) +
-        "</pre>" +
+        '</pre><div style="display:flex;flex-wrap:wrap;gap:0.6rem;margin-top:0.85rem">' +
+        waBtn +
         mailBtn +
-        "</div>";
+        "</div></div>";
     }
 
     el("consult").innerHTML =
@@ -804,53 +973,51 @@
       "</div>" +
       '<div class="form-grid-2">' +
       '<label class="form-field"><span>' +
-      esc(lang === "ar" ? "الاسم الكامل" : "Full name") +
-      '</span><input class="field" id="c-name" required value="' +
+      esc(lang === "ar" ? "الاسم الكامل (اختياري)" : "Full name (optional)") +
+      '</span><input class="field" id="c-name" value="' +
       esc(bookingState.name) +
       '" placeholder="' +
       esc(lang === "ar" ? "الاسم ثلاثي أو رباعي" : "Your full name") +
       '"></label>' +
       '<label class="form-field"><span>' +
-      esc(lang === "ar" ? "نوع الاستشارة" : "Consultation type") +
-      '</span><select class="field" id="c-service" required>' +
+      esc(lang === "ar" ? "نوع الاستشارة (اختياري)" : "Consultation type (optional)") +
+      '</span><select class="field" id="c-service">' +
       serviceOptions +
       "</select></label>" +
       "</div>" +
       '<div class="form-grid-2">' +
       '<label class="form-field"><span>' +
-      esc(lang === "ar" ? "التاريخ المفضل للتواصل" : "Preferred date") +
-      '</span><input class="field" id="c-date" type="date" required value="' +
+      esc(lang === "ar" ? "التاريخ المفضل للتواصل (اختياري)" : "Preferred date (optional)") +
+      '</span><input class="field" id="c-date" type="date" value="' +
       esc(bookingState.preferredDate) +
       '"></label>' +
       '<label class="form-field"><span>' +
-      esc(lang === "ar" ? "الموعد المفضل للتواصل" : "Preferred time") +
+      esc(lang === "ar" ? "الموعد المفضل للتواصل (اختياري)" : "Preferred time (optional)") +
       '</span><select class="field" id="c-time">' +
       timeOptions +
       "</select></label>" +
       "</div>" +
       '<div class="form-grid-2">' +
       '<label class="form-field"><span>' +
-      esc(lang === "ar" ? "البريد الإلكتروني" : "Email address") +
-      '</span><input class="field" id="c-email" type="email" dir="ltr" required value="' +
+      esc(lang === "ar" ? "البريد الإلكتروني (اختياري)" : "Email address (optional)") +
+      '</span><input class="field" id="c-email" type="email" dir="ltr" value="' +
       esc(bookingState.email) +
       '" placeholder="name@example.com"></label>' +
       '<label class="form-field"><span>' +
-      esc(lang === "ar" ? "رقم الهاتف" : "Phone number") +
-      '</span><input class="field" id="c-phone" type="tel" dir="ltr" required value="' +
+      esc(lang === "ar" ? "رقم الهاتف (اختياري)" : "Phone number (optional)") +
+      '</span><input class="field" id="c-phone" type="tel" dir="ltr" value="' +
       esc(bookingState.phone) +
       '" placeholder="+20 1..."></label>' +
       "</div>" +
       '<div class="form-grid-2">' +
       '<div class="form-field"><div class="form-field-row"><span>' +
-      esc(lang === "ar" ? "رقم واتساب" : "WhatsApp number") +
+      esc(lang === "ar" ? "رقم واتساب (مطلوب) *" : "WhatsApp number (required) *") +
       '</span><label class="check-inline"><input type="checkbox" id="c-same"' +
       (bookingState.sameAsPhone ? " checked" : "") +
       "><span>" +
-      esc(lang === "ar" ? "نفس رقم الهاتف" : "Same as phone") +
-      '</span></label></div><input class="field" id="c-whatsapp" type="tel" dir="ltr"' +
-      (bookingState.sameAsPhone ? " disabled" : " required") +
-      ' value="' +
-      esc(bookingState.sameAsPhone ? bookingState.phone : bookingState.whatsapp) +
+      esc(lang === "ar" ? "نسخ رقم الهاتف" : "Copy phone number") +
+      '</span></label></div><input class="field" id="c-whatsapp" type="tel" dir="ltr" required value="' +
+      esc(bookingState.whatsapp) +
       '" placeholder="+20 1..."></div>' +
       '<div class="form-field"><span>' +
       esc(lang === "ar" ? "تطبيق المراسلة المفضل" : "Preferred messaging app") +
@@ -859,7 +1026,7 @@
       "</div></div>" +
       "</div>" +
       '<label class="form-field"><span>' +
-      esc(lang === "ar" ? "وصف موجز للموضوع أو الحالة (سرّي)" : "Brief case notes (confidential)") +
+      esc(lang === "ar" ? "وصف موجز للموضوع أو الحالة (اختياري / سرّي)" : "Brief case notes (optional / confidential)") +
       '</span><textarea class="field" id="c-notes" rows="3" placeholder="' +
       esc(lang === "ar" ? "اكتب بإيجاز المشكلة أو الاستشارة المطلوبة…" : "Briefly describe your inquiry…") +
       '">' +
@@ -875,8 +1042,8 @@
             ? "جارٍ إرسال الطلب…"
             : "Submitting…"
           : lang === "ar"
-            ? "تأكيد وإرسال طلب الاستشارة"
-            : "Submit consultation request"
+            ? "تأكيد وإرسال طلب الاستشارة عبر واتساب"
+            : "Confirm & send consultation via WhatsApp"
       ) +
       "</button></div>" +
       resultHtml +
@@ -913,7 +1080,10 @@
     if (phoneIn) {
       phoneIn.addEventListener("input", function () {
         bookingState.phone = phoneIn.value;
-        if (bookingState.sameAsPhone && waIn) waIn.value = phoneIn.value;
+        if (bookingState.sameAsPhone && waIn) {
+          bookingState.whatsapp = phoneIn.value;
+          waIn.value = phoneIn.value;
+        }
       });
     }
     if (waIn) waIn.addEventListener("input", function () { bookingState.whatsapp = waIn.value; });
@@ -921,11 +1091,9 @@
     if (sameChk) {
       sameChk.addEventListener("change", function () {
         bookingState.sameAsPhone = sameChk.checked;
-        if (waIn) {
-          waIn.disabled = bookingState.sameAsPhone;
-          waIn.required = !bookingState.sameAsPhone;
-          if (bookingState.sameAsPhone) waIn.value = bookingState.phone;
-          else waIn.value = bookingState.whatsapp;
+        if (bookingState.sameAsPhone && waIn) {
+          bookingState.whatsapp = bookingState.phone;
+          waIn.value = bookingState.phone;
         }
       });
     }
@@ -957,21 +1125,43 @@
         var svc = (A.services || []).filter(function (s) {
           return s.slug === selectedServiceSlug;
         })[0];
-        if (!svc) {
-          bookingState.error =
-            lang === "ar" ? "يرجى اختيار نوع الاستشارة المطلوبة أولاً." : "Please select a consultation type first.";
-          renderConsult();
-          return;
-        }
-        var effectiveWa = bookingState.sameAsPhone ? bookingState.phone.trim() : bookingState.whatsapp.trim();
-        if (!bookingState.name.trim() || !bookingState.email.trim() || !bookingState.phone.trim() || !effectiveWa) {
+        var effectiveWa = (bookingState.whatsapp || "").trim();
+        if (effectiveWa.replace(/\D/g, "").length < 6) {
           bookingState.error =
             lang === "ar"
-              ? "يرجى استكمال الاسم والبريد الإلكتروني ورقم الهاتف ورقم واتساب."
-              : "Please complete your name, email, phone, and WhatsApp number.";
+              ? "يرجى إدخال رقم واتساب صحيح (مطلوب للتواصل)."
+              : "Please enter a valid WhatsApp number.";
           renderConsult();
           return;
         }
+
+        var svcSlug = svc ? svc.slug : "general";
+        var svcTitle = svc ? t(svc.title) : lang === "ar" ? "استشارة عامة" : "General consultation";
+        var feeVal =
+          svc && typeof svc.fee === "number"
+            ? svc.fee + " " + (svc.currency || "EGP")
+            : lang === "ar"
+              ? "يُحدد عند التواصل"
+              : "Confirmed upon contact";
+
+        var summaryText = [
+          lang === "ar"
+            ? "طلب حجز استشارة — مركز الدكتور موسى نجيب موسى"
+            : "Consultation Booking Request — Dr. Moussa Naguib Moussa Center",
+          (lang === "ar" ? "الاسم: " : "Name: ") + (bookingState.name.trim() || "—"),
+          (lang === "ar" ? "نوع الاستشارة: " : "Type: ") + svcTitle,
+          (lang === "ar" ? "قيمة الاستشارة الأولى: " : "First fee: ") + feeVal,
+          (lang === "ar" ? "التاريخ المفضل: " : "Preferred date: ") + (bookingState.preferredDate || "—"),
+          (lang === "ar" ? "الموعد المفضل: " : "Preferred time: ") + (bookingState.preferredTime || "—"),
+          (lang === "ar" ? "البريد الإلكتروني: " : "Email: ") + (bookingState.email.trim() || "—"),
+          (lang === "ar" ? "رقم الهاتف: " : "Phone: ") + (bookingState.phone.trim() || "—"),
+          (lang === "ar" ? "رقم واتساب: " : "WhatsApp: ") + effectiveWa,
+          (lang === "ar" ? "التطبيق المفضل: " : "Preferred app: ") + bookingState.preferredApp,
+          (lang === "ar" ? "الملاحظات: " : "Notes: ") + (bookingState.notes.trim() || "—"),
+        ].join("\n");
+
+        // Open visitor's WhatsApp immediately during user click gesture
+        var waUrl = triggerWhatsappSend(summaryText);
 
         bookingState.pending = true;
         bookingState.error = "";
@@ -987,10 +1177,10 @@
             phone: bookingState.phone.trim(),
             whatsapp: effectiveWa,
             preferredApp: bookingState.preferredApp,
-            serviceSlug: svc.slug,
-            serviceTitle: t(svc.title),
-            firstFee: typeof svc.fee === "number" ? svc.fee : null,
-            currency: svc.currency || "EGP",
+            serviceSlug: svcSlug,
+            serviceTitle: svcTitle,
+            firstFee: svc && typeof svc.fee === "number" ? svc.fee : null,
+            currency: (svc && svc.currency) || "EGP",
             preferredDate: bookingState.preferredDate,
             preferredTime: bookingState.preferredTime,
             notes: bookingState.notes.trim(),
@@ -1006,58 +1196,33 @@
             if (!resp.ok || !resp.data.ok) {
               throw new Error("submit_failed");
             }
-            var feeVal =
-              typeof resp.data.firstFee === "number"
-                ? resp.data.firstFee + " " + (resp.data.currency || "EGP")
-                : typeof svc.fee === "number"
-                  ? svc.fee + " " + (svc.currency || "EGP")
-                  : lang === "ar"
-                    ? "يُحدد عند التواصل"
-                    : "Confirmed upon contact";
-            var summaryText = [
+            var msg =
               lang === "ar"
-                ? "طلب حجز استشارة — مركز الدكتور موسى نجيب موسى"
-                : "Consultation Booking Request — Dr. Moussa Naguib Moussa Center",
-              (lang === "ar" ? "الاسم: " : "Name: ") + bookingState.name.trim(),
-              (lang === "ar" ? "نوع الاستشارة: " : "Type: ") + t(svc.title),
-              (lang === "ar" ? "قيمة الاستشارة الأولى: " : "First fee: ") + feeVal,
-              (lang === "ar" ? "الموعد المفضل: " : "Preferred time: ") +
-                bookingState.preferredDate +
-                " (" +
-                bookingState.preferredTime +
-                ")",
-              (lang === "ar" ? "البريد الإلكتروني: " : "Email: ") + bookingState.email.trim(),
-              (lang === "ar" ? "الهاتف: " : "Phone: ") + bookingState.phone.trim(),
-              (lang === "ar" ? "واتساب: " : "WhatsApp: ") + effectiveWa,
-              (lang === "ar" ? "التطبيق المفضل: " : "Preferred app: ") + bookingState.preferredApp,
-              (lang === "ar" ? "الملاحظات: " : "Notes: ") + (bookingState.notes.trim() || "—"),
-            ].join("\n");
-
-            var msg = resp.data.recipientEmail
-              ? resp.data.emailSent
-                ? lang === "ar"
-                  ? "تم إرسال تفاصيل الاستشارة إلى البريد الإلكتروني المعتمد: " + resp.data.recipientEmail
-                  : "Details were sent to the configured email: " + resp.data.recipientEmail
-                : lang === "ar"
-                  ? "تم حفظ الطلب في سجل الاستشارات الموجّه إلى (" + resp.data.recipientEmail + "). يمكنك أيضاً إرسال نسخة عبر البريد بالأسفل."
-                  : "Request saved for (" + resp.data.recipientEmail + "). You can also send a copy via email below."
-              : lang === "ar"
-                ? "تم حفظ الطلب في سجل الاستشارات بلوحة التحكم. سيتواصل معك المختص في الموعد المحدد."
-                : "Request saved in the center log. You will be contacted at your preferred time.";
+                ? "تم تجهيز الطلب وتوجيهه إلى واتساب (+201003188501) وحفظه في سجل الاستشارات."
+                : "Request prepared for WhatsApp (+201003188501) and saved to the consultation log.";
 
             bookingState.result = {
               id: resp.data.id,
               recipientEmail: resp.data.recipientEmail || "",
-              serviceTitle: t(svc.title),
+              serviceTitle: svcTitle,
+              whatsappUrl: waUrl,
               message: msg,
               summaryText: summaryText,
             };
           })
           .catch(function () {
-            bookingState.error =
-              lang === "ar"
-                ? "تعذر إرسال طلب الحجز. يرجى مراجعة البيانات والمحاولة مرة أخرى."
-                : "Could not submit the booking request. Please check your details and try again.";
+            // Even if network save fails, WhatsApp link remains ready with all collected details
+            bookingState.result = {
+              id: "WA",
+              recipientEmail: A.consultationEmail || "",
+              serviceTitle: svcTitle,
+              whatsappUrl: waUrl,
+              message:
+                lang === "ar"
+                  ? "تم تجميع كافة بيانات الاستشارة لإرسالها مباشرة عبر واتساب إلى الرقم (+201003188501)."
+                  : "All consultation details were compiled for sending via WhatsApp (+201003188501).",
+              summaryText: summaryText,
+            };
           })
           .finally(function () {
             bookingState.pending = false;

@@ -1424,6 +1424,10 @@
           '<label class="check-inline" style="align-self:center"><input type="checkbox" id="wk-on-home"' + (w.onHome ? " checked" : "") + "><span>يعرض على الصفحة الرئيسية</span></label>" +
           "</div>" +
           '<div class="grid-2">' +
+          '<label class="check-inline"><input type="checkbox" id="wk-show-dl"' + (w.showDownload !== false ? " checked" : "") + "><span>إظهار زر «تحميل الكتاب»</span></label>" +
+          '<label class="check-inline"><input type="checkbox" id="wk-show-ord"' + (w.showOrder !== false ? " checked" : "") + "><span>إظهار زر «طلب الكتاب»</span></label>" +
+          "</div>" +
+          '<div class="grid-2">' +
           '<label class="s-field"><span>العنوان (عربي)</span><input class="field" id="wk-tar" value="' + esc(w.title.ar) + '"></label>' +
           '<label class="s-field"><span>Title (EN)</span><input class="field" dir="ltr" id="wk-ten" value="' + esc(w.title.en) + '"></label>' +
           '<label class="s-field"><span>دار النشر / السلسلة (عربي)</span><input class="field" id="wk-par" value="' + esc(w.publisher.ar) + '"></label>' +
@@ -1552,6 +1556,8 @@
         year: new Date().getFullYear(),
         category: "stories",
         onHome: true,
+        showDownload: true,
+        showOrder: true,
         title: { ar: "كتاب جديد", en: "New Book" },
         publisher: { ar: "", en: "" },
         blurb: { ar: "", en: "" },
@@ -1585,6 +1591,14 @@
         draft.homeWorksLimit = works.filter(function (x) { return x.onHome; }).length || 1;
         markDirty();
         renderWorksTab(panel);
+      });
+      document.getElementById("wk-show-dl").addEventListener("change", function (e) {
+        w.showDownload = e.target.checked;
+        markDirty();
+      });
+      document.getElementById("wk-show-ord").addEventListener("change", function (e) {
+        w.showOrder = e.target.checked;
+        markDirty();
       });
       document.getElementById("wk-tar").addEventListener("input", function (e) { w.title.ar = e.target.value; markDirty(); });
       document.getElementById("wk-ten").addEventListener("input", function (e) { w.title.en = e.target.value; markDirty(); });
@@ -1854,18 +1868,18 @@
               return (
                 '<div class="sub-box">' +
                 '<div class="panel-head">' +
-                "<div><strong>" + esc(b.name) + "</strong> — <span>" + esc(b.service_title) + '</span> <span class="s-hint tabular">(' + esc(b.id) + ")</span></div>" +
+                "<div><strong>" + esc(b.name || b.whatsapp || "زائر") + "</strong> — <span>" + esc(b.service_title || "استشارة عامة") + '</span> <span class="s-hint tabular">(' + esc(b.id) + ")</span></div>" +
                 '<div class="row-actions">' +
                 '<span class="btn-sm ' + (b.status === "reviewed" ? "is-sage" : "is-primary") + '">' + (b.status === "reviewed" ? "تمت المراجعة" : "طلب جديد") + "</span>" +
                 '<button type="button" class="btn-sm" data-bk-toggle="' + esc(b.id) + '" data-bk-next="' + (b.status === "reviewed" ? "new" : "reviewed") + '">' + (b.status === "reviewed" ? "إعادة كجديد" : "تمييز كمراجع") + "</button>" +
                 '<button type="button" class="btn-sm is-danger" data-bk-del="' + esc(b.id) + '">حذف</button>' +
                 "</div></div>" +
                 '<div class="grid-3 s-hint" style="color:var(--ink)">' +
-                "<div>الموعد: <strong class='tabular'>" + esc(b.preferred_date) + "</strong> · " + esc(b.preferred_time) + "</div>" +
-                "<div>الهاتف: <strong dir='ltr'>" + esc(b.phone) + "</strong> · واتساب: <strong dir='ltr'>" + esc(b.whatsapp) + "</strong></div>" +
-                "<div>التطبيق: <strong>" + esc(b.preferred_app) + "</strong> · القيمة: <strong class='tabular'>" + (b.first_fee != null ? esc(b.first_fee + " " + (b.currency || "EGP")) : "—") + "</strong></div>" +
+                "<div>الموعد: <strong class='tabular'>" + esc(b.preferred_date || "—") + "</strong> · " + esc(b.preferred_time || "—") + "</div>" +
+                "<div>الهاتف: <strong dir='ltr'>" + esc(b.phone || "—") + "</strong> · واتساب: <strong dir='ltr'>" + esc(b.whatsapp || "—") + "</strong></div>" +
+                "<div>التطبيق: <strong>" + esc(b.preferred_app || "—") + "</strong> · القيمة: <strong class='tabular'>" + (b.first_fee != null ? esc(b.first_fee + " " + (b.currency || "EGP")) : "—") + "</strong></div>" +
                 "</div>" +
-                '<div class="s-hint">البريد: ' + esc(b.email) + " · الملاحظات: " + esc(b.notes || "—") + "</div>" +
+                '<div class="s-hint">البريد: ' + esc(b.email || "—") + " · الملاحظات: " + esc(b.notes || "—") + "</div>" +
                 "</div>"
               );
             }).join("")) +

@@ -268,6 +268,7 @@ window.ARCHIVE = {
     original: { ar: "النص الأصلي", en: "Original" },
     downloadBook: { ar: "تحميل الكتاب", en: "Download book" },
     downloadPdf: { ar: "تحميل نسخة PDF", en: "Download PDF" },
+    orderBook: { ar: "طلب الكتاب", en: "Order book" },
     awards: { ar: "الجوائز", en: "Awards" },
     education: { ar: "المؤهلات", en: "Education" },
     roles: { ar: "أدوار وعضويات", en: "Roles & memberships" },

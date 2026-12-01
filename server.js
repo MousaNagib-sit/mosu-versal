@@ -869,16 +869,26 @@ async function trySendResendEmail(to, booking) {
   const feeLine = booking.first_fee != null ? `${booking.first_fee} ${booking.currency || "EGP"}` : "يُحدد عند التواصل";
   const textBody = [
     `طلب حجز استشارة جديد (${booking.id})`,
-    `الاسم: ${booking.name}`,
-    `نوع الاستشارة: ${booking.service_title}`,
+    `الاسم: ${booking.name || "—"}`,
+    `نوع الاستشارة: ${booking.service_title || "استشارة عامة"}`,
     `قيمة الاستشارة الأولى: ${feeLine}`,
-    `الموعد المفضل للتواصل: ${booking.preferred_date} — ${booking.preferred_time}`,
-    `البريد الإلكتروني: ${booking.email}`,
-    `رقم الهاتف: ${booking.phone}`,
+    `الموعد المفضل للتواصل: ${booking.preferred_date || "—"} — ${booking.preferred_time || "—"}`,
+    `البريد الإلكتروني: ${booking.email || "—"}`,
+    `رقم الهاتف: ${booking.phone || "—"}`,
     `رقم واتساب: ${booking.whatsapp}`,
     `تطبيق المراسلة المفضل: ${booking.preferred_app}`,
     `الملاحظات:\n${booking.notes || "—"}`,
   ].join("\n");
+
+  const payload = {
+    from,
+    to: [to],
+    subject: `حجز استشارة: ${booking.service_title || "استشارة"} — ${booking.name || booking.whatsapp}`,
+    text: textBody,
+  };
+  if (booking.email && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(booking.email)) {
+    payload.reply_to = booking.email;
+  }
 
   try {
     const response = await fetch("https://api.resend.com/emails", {
@@ -887,13 +897,7 @@ async function trySendResendEmail(to, booking) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${apiKey}`,
       },
-      body: JSON.stringify({
-        from,
-        to: [to],
-        reply_to: booking.email,
-        subject: `حجز استشارة: ${booking.service_title} — ${booking.name}`,
-        text: textBody,
-      }),
+      body: JSON.stringify(payload),
     });
     return response.ok;
   } catch {
@@ -908,14 +912,14 @@ app.post("/api/consultations", async (req, res) => {
   const phone = String(b.phone || "").trim();
   const whatsapp = String(b.whatsapp || "").trim();
   const preferredApp = ALLOWED_APPS.has(b.preferredApp) ? b.preferredApp : "WhatsApp";
-  const serviceSlug = String(b.serviceSlug || "").trim();
-  const serviceTitle = String(b.serviceTitle || "").trim();
+  const serviceSlug = String(b.serviceSlug || "").trim() || "general";
+  const serviceTitle = String(b.serviceTitle || "").trim() || "استشارة عامة";
   const preferredDate = String(b.preferredDate || "").trim();
   const preferredTime = String(b.preferredTime || "").trim();
   const notes = String(b.notes || "").trim().slice(0, 2500);
 
-  if (name.length < 2 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || phone.length < 6 || whatsapp.length < 6 || !serviceSlug || !serviceTitle || !preferredDate) {
-    return res.status(400).json({ ok: false, error: "invalid_booking_fields" });
+  if (whatsapp.replace(/\D/g, "").length < 6) {
+    return res.status(400).json({ ok: false, error: "invalid_whatsapp" });
   }
 
   const state = readState();
