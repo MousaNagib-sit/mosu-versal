@@ -1364,6 +1364,10 @@
         "<strong>" + esc(item.title.ar) + "</strong>" +
         '<span>' + esc(item.year) + (hasPdf ? " · متاح للتحميل" : "") + "</span>" +
         "</div>" +
+        '<div class="work-dnd-checks" data-no-drag="1">' +
+        '<label class="work-dnd-chk" title="إظهار زر تحميل الكتاب"><input type="checkbox" data-wk-dl-chk="' + i + '"' + (item.showDownload !== false ? " checked" : "") + '><span>تحميل</span></label>' +
+        '<label class="work-dnd-chk" title="إظهار زر طلب الكتاب"><input type="checkbox" data-wk-ord-chk="' + i + '"' + (item.showOrder !== false ? " checked" : "") + '><span>طلب</span></label>' +
+        "</div>" +
         '<div class="row-actions">' +
         (isHome
           ? '<button type="button" class="btn-sm" data-wk-move-cat="' + i + '" title="إزالة من الرئيسية">← للمؤلفات</button>'
@@ -1375,12 +1379,22 @@
 
     var dlVal = (w && (w.downloadUrl || w.href)) || "";
     var isPdfUpload = Boolean(w && w.pdfName);
+    var dlEnabledCount = works.filter(function (x) { return x.showDownload !== false; }).length;
+    var ordEnabledCount = works.filter(function (x) { return x.showOrder !== false; }).length;
+    var allDlChecked = works.length > 0 && dlEnabledCount === works.length;
+    var allOrdChecked = works.length > 0 && ordEnabledCount === works.length;
 
     panel.innerHTML =
-      '<div class="panel-head"><div><h1>المؤلفات والعرض على الصفحة الرئيسية</h1><p class="panel-sub">اسحب وأفلت الكتب بين منطقة «العرض على الرئيسية» ومنطقة «المؤلفات»، واضغط على أي كتاب لتحرير غلافه ورفع نسخة PDF للتحميل.</p></div>' +
+      '<div class="panel-head"><div><h1>المؤلفات والعرض على الصفحة الرئيسية</h1><p class="panel-sub">اسحب وأفلت الكتب بين منطقة «العرض على الرئيسية» ومنطقة «المؤلفات»، وتحكم في أزرار «تحميل الكتاب» و«طلب الكتاب» اختيارياً.</p></div>' +
       '<button type="button" class="pill pill-primary" id="wk-add">+ إضافة كتاب / دراسة</button></div>' +
 
       '<div class="studio-card">' +
+      '<div class="work-btns-bar">' +
+      '<strong>أزرار المؤلفات (لجميع الكتب):</strong>' +
+      '<label class="check-inline"><input type="checkbox" id="wk-all-dl"' + (allDlChecked ? " checked" : "") + '><span>إظهار زر «تحميل الكتاب»</span></label>' +
+      '<label class="check-inline"><input type="checkbox" id="wk-all-ord"' + (allOrdChecked ? " checked" : "") + '><span>إظهار زر «طلب الكتاب»</span></label>' +
+      '<span class="s-hint">أو حدّد لكل كتاب على حدة من القائمة أو من محرر الكتاب أدناه.</span>' +
+      "</div>" +
       '<div class="dnd-zones">' +
       '<div class="drop-zone is-home-zone" data-drop-zone="home">' +
       '<div class="drop-zone-head"><strong>العرض على الرئيسية (' + homeItems.length + ')</strong><span class="s-hint">تظهر مباشرة قبل زر المزيد</span></div>' +
@@ -1423,7 +1437,8 @@
           '<label class="s-field"><span>سنة النشر</span><input class="field tabular" type="number" id="wk-year" value="' + esc(w.year) + '"></label>' +
           '<label class="check-inline" style="align-self:center"><input type="checkbox" id="wk-on-home"' + (w.onHome ? " checked" : "") + "><span>يعرض على الصفحة الرئيسية</span></label>" +
           "</div>" +
-          '<div class="grid-2">' +
+          '<div class="work-btns-bar">' +
+          '<strong>أزرار هذا الكتاب:</strong>' +
           '<label class="check-inline"><input type="checkbox" id="wk-show-dl"' + (w.showDownload !== false ? " checked" : "") + "><span>إظهار زر «تحميل الكتاب»</span></label>" +
           '<label class="check-inline"><input type="checkbox" id="wk-show-ord"' + (w.showOrder !== false ? " checked" : "") + "><span>إظهار زر «طلب الكتاب»</span></label>" +
           "</div>" +
@@ -1572,6 +1587,77 @@
       renderWorksTab(panel);
     });
 
+    function syncMasterBtnCheckboxes() {
+      var allDl = document.getElementById("wk-all-dl");
+      var allOrd = document.getElementById("wk-all-ord");
+      var dlC = works.filter(function (x) { return x.showDownload !== false; }).length;
+      var ordC = works.filter(function (x) { return x.showOrder !== false; }).length;
+      if (allDl) {
+        allDl.checked = works.length > 0 && dlC === works.length;
+        allDl.indeterminate = dlC > 0 && dlC < works.length;
+      }
+      if (allOrd) {
+        allOrd.checked = works.length > 0 && ordC === works.length;
+        allOrd.indeterminate = ordC > 0 && ordC < works.length;
+      }
+    }
+    syncMasterBtnCheckboxes();
+
+    var masterDlEl = document.getElementById("wk-all-dl");
+    if (masterDlEl) {
+      masterDlEl.addEventListener("change", function (e) {
+        var nextVal = Boolean(e.target.checked);
+        works.forEach(function (item) { item.showDownload = nextVal; });
+        markDirty();
+        renderWorksTab(panel);
+      });
+    }
+    var masterOrdEl = document.getElementById("wk-all-ord");
+    if (masterOrdEl) {
+      masterOrdEl.addEventListener("change", function (e) {
+        var nextVal = Boolean(e.target.checked);
+        works.forEach(function (item) { item.showOrder = nextVal; });
+        markDirty();
+        renderWorksTab(panel);
+      });
+    }
+
+    panel.querySelectorAll("[data-no-drag]").forEach(function (box) {
+      box.addEventListener("click", function (e) { e.stopPropagation(); });
+      box.addEventListener("mousedown", function (e) { e.stopPropagation(); });
+      box.addEventListener("dragstart", function (e) { e.preventDefault(); e.stopPropagation(); });
+    });
+
+    panel.querySelectorAll("[data-wk-dl-chk]").forEach(function (chk) {
+      chk.addEventListener("change", function (e) {
+        e.stopPropagation();
+        var idx = Number(chk.getAttribute("data-wk-dl-chk"));
+        if (!works[idx]) return;
+        works[idx].showDownload = Boolean(chk.checked);
+        if (idx === selectedWorkIdx) {
+          var ed = document.getElementById("wk-show-dl");
+          if (ed) ed.checked = works[idx].showDownload;
+        }
+        syncMasterBtnCheckboxes();
+        markDirty();
+      });
+    });
+
+    panel.querySelectorAll("[data-wk-ord-chk]").forEach(function (chk) {
+      chk.addEventListener("change", function (e) {
+        e.stopPropagation();
+        var idx = Number(chk.getAttribute("data-wk-ord-chk"));
+        if (!works[idx]) return;
+        works[idx].showOrder = Boolean(chk.checked);
+        if (idx === selectedWorkIdx) {
+          var ed = document.getElementById("wk-show-ord");
+          if (ed) ed.checked = works[idx].showOrder;
+        }
+        syncMasterBtnCheckboxes();
+        markDirty();
+      });
+    });
+
     if (w) {
       mountImageEditor(document.getElementById("wk-cover-editor"), {
         label: "غلاف الكتاب (رفع صورة وضبطها يميناً ويساراً)",
@@ -1593,11 +1679,17 @@
         renderWorksTab(panel);
       });
       document.getElementById("wk-show-dl").addEventListener("change", function (e) {
-        w.showDownload = e.target.checked;
+        w.showDownload = Boolean(e.target.checked);
+        var listChk = panel.querySelector('[data-wk-dl-chk="' + selectedWorkIdx + '"]');
+        if (listChk) listChk.checked = w.showDownload;
+        syncMasterBtnCheckboxes();
         markDirty();
       });
       document.getElementById("wk-show-ord").addEventListener("change", function (e) {
-        w.showOrder = e.target.checked;
+        w.showOrder = Boolean(e.target.checked);
+        var listChk = panel.querySelector('[data-wk-ord-chk="' + selectedWorkIdx + '"]');
+        if (listChk) listChk.checked = w.showOrder;
+        syncMasterBtnCheckboxes();
         markDirty();
       });
       document.getElementById("wk-tar").addEventListener("input", function (e) { w.title.ar = e.target.value; markDirty(); });
