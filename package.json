@@ -12,6 +12,6 @@
   "dependencies": {
     "@google/genai": "^3.6.1",
     "express": "^4.21.2",
-    "@vercel/blob": "^1.0.0"
+    "@vercel/blob": "^2.0.0"
   }
 }

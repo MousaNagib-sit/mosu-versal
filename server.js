@@ -4,7 +4,6 @@ import path from "node:path";
 import { createHmac, randomBytes, randomUUID, scryptSync, timingSafeEqual } from "node:crypto";
 import { fileURLToPath } from "node:url";
 import { GoogleGenAI, Type } from "@google/genai";
-import { put as blobPut, get as blobGet } from "@vercel/blob";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -160,10 +159,23 @@ async function streamToBuffer(stream) {
   return Buffer.concat(chunks);
 }
 
+let blobSdkPromise = null;
+function loadBlobSdk() {
+  if (!blobEnabled()) return Promise.resolve(null);
+  if (!blobSdkPromise) {
+    blobSdkPromise = import("@vercel/blob")
+      .then((m) => (m && typeof m.put === "function" && typeof m.get === "function" ? m : null))
+      .catch(() => null);
+  }
+  return blobSdkPromise;
+}
+
 async function getBlobBuffer(pathname) {
   if (!blobEnabled()) return null;
+  const sdk = await loadBlobSdk();
+  if (!sdk) return null;
   try {
-    const result = await blobGet(pathname, { access: "private" });
+    const result = await sdk.get(pathname, { access: "private" });
     if (!result || !result.stream) return null;
     return await streamToBuffer(result.stream);
   } catch {
@@ -173,8 +185,10 @@ async function getBlobBuffer(pathname) {
 
 async function putBlobBuffer(pathname, buffer, contentType, cacheControlMaxAge) {
   if (!blobEnabled()) return false;
+  const sdk = await loadBlobSdk();
+  if (!sdk) return false;
   try {
-    await blobPut(pathname, buffer, {
+    await sdk.put(pathname, buffer, {
       access: "private",
       addRandomSuffix: false,
       allowOverwrite: true,
